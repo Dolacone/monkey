@@ -103,18 +103,24 @@ test('dmTone colours the row by the DM state of a selected trip', () => {
   assert.equal(dmTone(0, false), '');
 });
 
-// REQ-008 #1, #2, #3: a leave task and a restock task, each due and reminded at the trip's own LEAVE or restock time.
-test('tickTickTasks names both tasks by country and pins them to LEAVE and restock', () => {
-  const t = { country: 'jap', departAt: Date.UTC(2026, 11, 4, 6, 40, 12, 500.9), restockAt: Date.UTC(2026, 11, 4, 8, 42) };
+// REQ-008 #1, #2, #3: each task title starts with its own clock time, the task is due at the trip's LEAVE or restock time, and it sets no reminder.
+test('tickTickTasks titles both tasks with time and country and pins them to LEAVE and restock', () => {
+  const leaveAt = new Date(2026, 11, 4, 12, 34, 12, 500).getTime() + 0.9;
+  const restockAt = new Date(2026, 11, 4, 14, 30).getTime();
+  const t = { country: 'jap', departAt: leaveAt, restockAt };
   const [leave, restock] = tickTickTasks(t, 'Asia/Taipei');
-  assert.equal(leave.title, 'Torn travel: Japan leave');
-  assert.equal(restock.title, 'Torn travel: Japan restock');
-  assert.equal(leave.dueDate, '2026-12-04T06:40:12+0000');
+  const instant = (s) => {
+    assert.match(s, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0000$/);
+    return Date.parse(s.replace('+0000', 'Z'));
+  };
+  assert.equal(leave.title, '12:34 Torn travel: Japan leave');
+  assert.equal(restock.title, '14:30 Torn travel: Japan restock');
+  assert.equal(instant(leave.dueDate), new Date(2026, 11, 4, 12, 34, 12).getTime());
   assert.equal(leave.startDate, leave.dueDate);
-  assert.equal(restock.dueDate, '2026-12-04T08:42:00+0000');
-  assert.deepEqual(leave.reminders, ['TRIGGER:PT0S']);
-  assert.deepEqual(restock.reminders, ['TRIGGER:PT0S']);
+  assert.equal(instant(restock.dueDate), restockAt);
+  assert.equal('reminders' in leave, false);
+  assert.equal('reminders' in restock, false);
   assert.equal(leave.isAllDay, false);
   assert.equal(leave.timeZone, 'Asia/Taipei');
-  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, 'Torn travel: United Kingdom leave');
+  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, '12:34 Torn travel: United Kingdom leave');
 });

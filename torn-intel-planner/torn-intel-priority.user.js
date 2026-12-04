@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.4.0
+// @version      1.4.1
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -76,15 +76,14 @@
   const inFlight = (c, at) => at !== null && c.departAt <= at && at < c.returnAt;
   const dmTone = (armedCount, failed) => (armedCount === DM_KINDS.length ? "dm-on" : armedCount > 0 || failed ? "dm-failed" : "");
   const tickTickTime = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+0000");
-  // TickTick task bodies for a trip: one due and reminded at LEAVE, one at the restock time.
+  // TickTick task bodies for a trip: one titled and due at LEAVE, one at the restock time, no reminder.
   const tickTickTasks = (c, timeZone) =>
     [["leave", c.departAt], ["restock", c.restockAt]].map(([kind, at]) => ({
-      title: `Torn travel: ${COUNTRY_NAME[c.country] ?? c.country} ${kind}`,
+      title: `${hm(at)} Torn travel: ${COUNTRY_NAME[c.country] ?? c.country} ${kind}`,
       startDate: tickTickTime(at),
       dueDate: tickTickTime(at),
       isAllDay: false,
       timeZone,
-      reminders: ["TRIGGER:PT0S"],
     }));
 
   if (typeof module !== "undefined" && module.exports) {

@@ -66,7 +66,7 @@
 | `https://api.ticktick.com/open/v1/project/<projectId>/task/<taskId>` | DELETE | 刪除 task |
 
 - header `Authorization: Bearer <TickTick API key>`。
-- POST body：`title`、`startDate`、`dueDate`（格式 `yyyy-MM-dd'T'HH:mm:ss+0000`）、`isAllDay: false`、`timeZone`（瀏覽器時區）、`reminders: ["TRIGGER:PT0S"]`。
+- POST body：`title`、`startDate`、`dueDate`（格式 `yyyy-MM-dd'T'HH:mm:ss+0000`）、`isAllDay: false`、`timeZone`（瀏覽器時區）。
   - 不送 `projectId`。
 - POST 回應的 `id` 與 `projectId` 存起來，供 DELETE 使用。
 
