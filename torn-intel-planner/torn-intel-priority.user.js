@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.3.1
+// @version      1.4.0
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @run-at       document-start
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        unsafeWindow
 // ==/UserScript==
 
 (() => {
@@ -19,8 +21,15 @@
   const PLAN_ALERTS_URL = "/api/foreign-stock/plan-alerts";
   const TRAVEL_URL = "/api/foreign-stock/my-travel";
   const CHECKPOINTS_URL = "/api/travel/checkpoints";
+  const TICKTICK_URL = "https://api.ticktick.com/open/v1";
+  const TICKTICK_KEY = "tickTickApiKey";
+  const TASKS_KEY = "tiPriorityTickTickTasks";
   const DM_KINDS = ["leave", "restock"];
   const COUNTRY_ABBR = { mex: "MEX", cay: "CAY", can: "CAN", haw: "HAW", uni: "UK", arg: "ARG", swi: "SWI", jap: "JPN", chi: "CHN", uae: "UAE", sou: "SA" };
+  const COUNTRY_NAME = {
+    mex: "Mexico", cay: "Cayman Islands", can: "Canada", haw: "Hawaii", uni: "United Kingdom", arg: "Argentina",
+    swi: "Switzerland", jap: "Japan", chi: "China", uae: "UAE", sou: "South Africa",
+  };
   // One-way flight seconds per ticket, copied from torn-intel's country table; the top of Torn's flight time range.
   const FLIGHT_SEC = {
     mex: { standard: 1500, airstrip: 1020, wlt: 720, bct: 480 },
@@ -66,13 +75,25 @@
   };
   const inFlight = (c, at) => at !== null && c.departAt <= at && at < c.returnAt;
   const dmTone = (armedCount, failed) => (armedCount === DM_KINDS.length ? "dm-on" : armedCount > 0 || failed ? "dm-failed" : "");
+  const tickTickTime = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+0000");
+  // TickTick task bodies for a trip: one due and reminded at LEAVE, one at the restock time.
+  const tickTickTasks = (c, timeZone) =>
+    [["leave", c.departAt], ["restock", c.restockAt]].map(([kind, at]) => ({
+      title: `Torn travel: ${COUNTRY_NAME[c.country] ?? c.country} ${kind}`,
+      startDate: tickTickTime(at),
+      dueDate: tickTickTime(at),
+      isAllDay: false,
+      timeZone,
+      reminders: ["TRIGGER:PT0S"],
+    }));
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone };
+    module.exports = { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone, tickTickTasks };
     return;
   }
 
-  const state = (window.__tiPriority = {
+  const page = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
+  const state = (page.__tiPriority = {
     patched: [],
     replan: null,
     checkTrips: null,
@@ -91,6 +112,7 @@
     message: "",
     busy: false,
     collapsed: false,
+    keyOpen: false,
   });
 
   const loadPins = () => {
@@ -186,7 +208,7 @@
     state.replan?.();
   };
 
-  // Checking a trip selects it, then sets both DMs. Unchecking cancels its DMs first and keeps it selected if that fails.
+  // Checking a trip selects it, then sets both DMs and TickTick tasks. Unchecking cancels its DMs first and keeps it selected if that fails.
   const toggleTrip = async (id) => {
     const trip = state.view?.feasible.find((c) => c.id === id);
     if (!trip || state.busy) return;
@@ -197,6 +219,7 @@
     if (selected) {
       const armed = armedKindsOf(trip);
       if (armed.length === 0 || (await syncTripDms(trip, armed, false))) {
+        await removeTripTasks(trip);
         setSelected(trip, false);
         state.dmFailed.delete(id);
       }
@@ -206,6 +229,7 @@
       if (Number.isFinite(trip.restockAt)) {
         if (await syncTripDms(trip, DM_KINDS.filter((kind) => !alertFor(trip, kind)), true)) state.dmFailed.delete(id);
         else state.dmFailed.add(id);
+        await addTripTasks(trip);
       }
     }
     state.message ||= "Site timeline follows within a minute.";
@@ -213,10 +237,59 @@
     render();
   };
 
-  const resetToAuto = () => {
-    saveSelection({ manual: false, slots: [] });
-    state.replan?.();
-    state.message = "Back to priority order. Site timeline follows within a minute.";
+  // TickTick tasks of selected trips, stored as [{ ...slot, tasks: [{ id, projectId }] }].
+
+  const loadTaskRecords = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(TASKS_KEY) ?? "[]");
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  };
+  const saveTaskRecords = (records) => {
+    const cutoff = Date.now() - 6 * 3600e3;
+    try {
+      localStorage.setItem(TASKS_KEY, JSON.stringify(records.filter((r) => r.restockAt > cutoff)));
+    } catch {}
+  };
+
+  const tickTick = (path, init) =>
+    fetch(`${TICKTICK_URL}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${GM_getValue(TICKTICK_KEY, "")}`, "Content-Type": "application/json" },
+    });
+
+  const addTripTasks = async (trip) => {
+    if (!GM_getValue(TICKTICK_KEY, "")) return;
+    const tasks = [];
+    for (const body of tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone)) {
+      try {
+        const res = await tickTick("/task", { method: "POST", body: JSON.stringify(body) });
+        if (res.ok) {
+          const task = await res.json();
+          tasks.push({ id: task.id, projectId: task.projectId });
+        }
+      } catch {}
+    }
+    if (tasks.length) saveTaskRecords([...loadTaskRecords(), { ...slotOf(trip), tasks }]);
+  };
+
+  const removeTripTasks = async (trip) => {
+    const records = loadTaskRecords();
+    const record = records.find((r) => matches(r, trip));
+    if (!record) return;
+    for (const task of record.tasks) {
+      try {
+        await tickTick(`/project/${task.projectId}/task/${task.id}`, { method: "DELETE" });
+      } catch {}
+    }
+    saveTaskRecords(records.filter((r) => r !== record));
+  };
+
+  const saveApiKey = () => {
+    GM_setValue(TICKTICK_KEY, root.querySelector('[data-act="key"]').value.trim());
+    state.keyOpen = false;
     render();
   };
 
@@ -402,7 +475,9 @@
     footer { display: grid; gap: 2px; padding: 8px 12px; }
     .hint { color: #64748b; font-size: 11px; }
     .msg { color: #fbbf24; }
-    .collapsed .body, .collapsed footer { display: none; }
+    .key { display: flex; gap: 6px; padding: 6px 12px; border-bottom: 1px solid #1e293b; }
+    .key input { flex: 1; min-width: 0; font: inherit; color: #e2e8f0; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 1px 6px; }
+    .collapsed .body, .collapsed footer, .collapsed .key { display: none; }
   `;
 
   let host = null;
@@ -471,9 +546,10 @@
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
         <span class="mode">${manual ? "manual" : "priority"}</span>
-        <button data-act="auto"${manual ? "" : " disabled"}>Auto</button>
+        <button data-act="api">API</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
       </header>
+      ${state.keyOpen ? `<div class="key"><input type="password" data-act="key" placeholder="TickTick API key"><button data-act="save">Save</button></div>` : ""}
       <div class="body"><section>${listHtml(view)}</section></div>
       <footer>
         <div>${listed.length} selected · +${money(total)}</div>
@@ -494,7 +570,11 @@
     root.addEventListener("click", (e) => {
       const el = e.target.closest?.("button");
       if (!el) return;
-      if (el.dataset.act === "auto") resetToAuto();
+      if (el.dataset.act === "api") {
+        state.keyOpen = true;
+        render();
+      }
+      if (el.dataset.act === "save") saveApiKey();
       if (el.dataset.act === "collapse") {
         state.collapsed = !state.collapsed;
         render();
@@ -512,9 +592,16 @@
     if (!host) mount();
     host.style.display = "";
     const scroll = root.querySelector(".body")?.scrollTop ?? 0;
+    const typed = root.querySelector('[data-act="key"]');
+    const draft = typed && { value: typed.value, focused: root.activeElement === typed };
     root.innerHTML = `<style>${CSS}</style>${panelHtml(state.view)}`;
     const body = root.querySelector(".body");
     if (body) body.scrollTop = scroll;
+    const input = root.querySelector('[data-act="key"]');
+    if (input && draft) {
+      input.value = draft.value;
+      if (draft.focused) input.focus();
+    }
   }
 
   function scheduleRender() {
@@ -597,10 +684,10 @@
   };
 
   // Before the runtime boots, TURBOPACK must stay an Array; the runtime then replaces it with { push }.
-  let current = globalThis.TURBOPACK;
+  let current = page.TURBOPACK;
   if (current === undefined) current = [];
   wrapPush(current);
-  Object.defineProperty(globalThis, "TURBOPACK", {
+  Object.defineProperty(page, "TURBOPACK", {
     configurable: true,
     get: () => current,
     set: (next) => {

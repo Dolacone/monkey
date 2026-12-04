@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone } = require('./torn-intel-priority.user.js');
+const { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone, tickTickTasks } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
 const trip = (country, itemId, leave, back, profit = 0) => ({ country, itemId, departAt: leave, returnAt: back, profit });
@@ -101,4 +101,20 @@ test('dmTone colours the row by the DM state of a selected trip', () => {
   assert.equal(dmTone(1, false), 'dm-failed');
   assert.equal(dmTone(0, true), 'dm-failed');
   assert.equal(dmTone(0, false), '');
+});
+
+// REQ-008 #1, #2, #3: a leave task and a restock task, each due and reminded at the trip's own LEAVE or restock time.
+test('tickTickTasks names both tasks by country and pins them to LEAVE and restock', () => {
+  const t = { country: 'jap', departAt: Date.UTC(2026, 11, 4, 6, 40, 12, 500.9), restockAt: Date.UTC(2026, 11, 4, 8, 42) };
+  const [leave, restock] = tickTickTasks(t, 'Asia/Taipei');
+  assert.equal(leave.title, 'Torn travel: Japan leave');
+  assert.equal(restock.title, 'Torn travel: Japan restock');
+  assert.equal(leave.dueDate, '2026-12-04T06:40:12+0000');
+  assert.equal(leave.startDate, leave.dueDate);
+  assert.equal(restock.dueDate, '2026-12-04T08:42:00+0000');
+  assert.deepEqual(leave.reminders, ['TRIGGER:PT0S']);
+  assert.deepEqual(restock.reminders, ['TRIGGER:PT0S']);
+  assert.equal(leave.isAllDay, false);
+  assert.equal(leave.timeZone, 'Asia/Taipei');
+  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, 'Torn travel: United Kingdom leave');
 });

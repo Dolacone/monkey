@@ -11,6 +11,9 @@
 | 網站計畫 | torn-intel Departure Planner 排出的當天行程（時間軸與 Trips） |
 | leave DM | 出發前的 Discord 提醒，即使用者說的 FLIGHT DM |
 | restock DM | 補貨時的 Discord 提醒 |
+| leave task | 出發時間的 TickTick task |
+| restock task | 補貨時間的 TickTick task |
+| TickTick API key | TickTick Settings > Account > API Token 產生的 token |
 | 睡眠時段 | 網站 schedule 裡的 afk 時段，時間軸上顯示為 Asleep / away |
 | Xanax 時間 | 目前藥物冷卻（drug cooldown）結束的時間 |
 | OC 時間 | 網站記錄的 organized crime 準備好的時間 |

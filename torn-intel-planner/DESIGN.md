@@ -39,9 +39,26 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 重新整理後清除，兩種都沒設的航班回到不加底色。
 - 取消勾選成功，或再次設定成功時，從 `state.dmFailed` 移除。
 
+## REQ-008 — Tampermonkey storage 與頁面存取
+
+- API key 存在 Tampermonkey storage，需要 `@grant GM_getValue`、`GM_setValue`。
+  - 有 `@grant` 時，腳本跑在 Tampermonkey sandbox，`window` 不是頁面的 window。
+  - `TURBOPACK` 補丁和 `__tiPriority` 改掛在 `unsafeWindow`，REQ-006 的 console 檢查才看得到。
+
+## REQ-008 — TickTick 請求
+
+- `api.ticktick.com` 的 CORS 回應 `access-control-allow-origin: *`，允許 `authorization` header。
+  - 腳本直接用頁面 `fetch` 呼叫，不用 `GM_xmlhttpRequest`。
+- 建 task 不送 `projectId`。
+  - DELETE 用的 `projectId` 取自建立時的回應。
+- task id 依 slot 存在 `localStorage`，取消勾選時用同一套比對找回這趟的 task。
+- TickTick 請求失敗不影響勾選結果和 DM。
+- 面板每次重繪會重建 HTML，重繪時保留 API key 輸入框已輸入的內容和焦點。
+
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
+  - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。

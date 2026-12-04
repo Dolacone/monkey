@@ -5,13 +5,15 @@
 - `@match https://torn-intel.com/*`
 - `@run-at document-start`
   - 必須在網站的 Turbopack runtime 載入前執行。
+- `@grant GM_getValue`、`GM_setValue`、`unsafeWindow`
+  - 腳本在 Tampermonkey sandbox 執行，頁面全域變數一律經由 `unsafeWindow` 存取。
 - 面板只在 `location.pathname` 以 `/dashboard/stocks` 開頭時顯示。
 - `@downloadURL` 與 `@updateURL` 指向 GitHub master branch 的 raw script。
   - Tampermonkey 依 `@version` 判斷更新。
 
 ## 進入點
 
-- 啟動時把 `globalThis.TURBOPACK` 換成 getter/setter。
+- 啟動時把 `unsafeWindow.TURBOPACK` 換成 getter/setter。
   - runtime 啟動前，`TURBOPACK` 是 Array，腳本包裝它的 `push`。
   - runtime 啟動後，把 `TURBOPACK` 換成 `{ push }` 物件，setter 再包裝一次。
 - 每個 chunk 裡，模組 id 在補丁表中時，包裝該模組的 factory。
@@ -56,12 +58,28 @@
   - `alreadySent`：大於 0 時顯示 DM 已發出訊息。
   - status 409：腳本當成 Discord 未連結。
 
+## TickTick API
+
+| 路徑 | 方法 | 用途 |
+|---|---|---|
+| `https://api.ticktick.com/open/v1/task` | POST | 建 leave task 或 restock task |
+| `https://api.ticktick.com/open/v1/project/<projectId>/task/<taskId>` | DELETE | 刪除 task |
+
+- header `Authorization: Bearer <TickTick API key>`。
+- POST body：`title`、`startDate`、`dueDate`（格式 `yyyy-MM-dd'T'HH:mm:ss+0000`）、`isAllDay: false`、`timeZone`（瀏覽器時區）、`reminders: ["TRIGGER:PT0S"]`。
+  - 不送 `projectId`。
+- POST 回應的 `id` 與 `projectId` 存起來，供 DELETE 使用。
+
 ## 腳本改動的 DOM 與儲存
 
 - `document.body` 附加一個 `position: fixed` 的 div，掛 open shadow root。
   - 面板的 HTML 與 CSS 都在 shadow root 內。
 - `localStorage` 的 `tiPrioritySelection`：`{ manual, slots }`。
   - 每個 slot 以國家、物品、是否為立即航班、補貨時間比對航班。
+- `localStorage` 的 `tiPriorityTickTickTasks`：`[{ ...slot, tasks: [{ id, projectId }] }]`。
+  - slot 格式與比對方式同 `tiPrioritySelection`。
+  - 補貨時間已過 6 小時以上的紀錄在寫入時移除。
+- Tampermonkey storage 的 `tickTickApiKey`：TickTick API key。
 - `window.__tiPriority`：腳本狀態，含 `patched`。
 - 腳本只讀、不寫網站的 `localStorage` `uipref_dp_favorites`：`[{ code, itemId, itemName }]`。
 
