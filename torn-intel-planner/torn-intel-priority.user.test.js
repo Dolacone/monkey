@@ -103,8 +103,8 @@ test('dmTone colours the row by the DM state of a selected trip', () => {
   assert.equal(dmTone(0, false), '');
 });
 
-// REQ-008 #1, #2, #3: each task title starts with its own clock time, the task is due at the trip's LEAVE or restock time, and it sets no reminder.
-test('tickTickTasks titles both tasks with time and country and pins them to LEAVE and restock', () => {
+// REQ-008 #1, #2, #3: each task title starts with its own clock time, only the leave task names the country, the task is due at the trip's LEAVE or restock time, and it sets no reminder.
+test('tickTickTasks titles the leave task with time and country, the restock task with time, and pins them to LEAVE and restock', () => {
   const leaveAt = new Date(2026, 11, 4, 12, 34, 12, 500).getTime() + 0.9;
   const restockAt = new Date(2026, 11, 4, 14, 30).getTime();
   const t = { country: 'jap', departAt: leaveAt, restockAt };
@@ -113,8 +113,8 @@ test('tickTickTasks titles both tasks with time and country and pins them to LEA
     assert.match(s, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0000$/);
     return Date.parse(s.replace('+0000', 'Z'));
   };
-  assert.equal(leave.title, '12:34 Torn travel: Japan leave');
-  assert.equal(restock.title, '14:30 Torn travel: Japan restock');
+  assert.equal(leave.title, '12:34 Torn Japan');
+  assert.equal(restock.title, '14:30 Torn restock');
   assert.equal(instant(leave.dueDate), new Date(2026, 11, 4, 12, 34, 12).getTime());
   assert.equal(leave.startDate, leave.dueDate);
   assert.equal(instant(restock.dueDate), restockAt);
@@ -122,5 +122,5 @@ test('tickTickTasks titles both tasks with time and country and pins them to LEA
   assert.equal('reminders' in restock, false);
   assert.equal(leave.isAllDay, false);
   assert.equal(leave.timeZone, 'Asia/Taipei');
-  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, '12:34 Torn travel: United Kingdom leave');
+  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, '12:34 Torn United Kingdom');
 });

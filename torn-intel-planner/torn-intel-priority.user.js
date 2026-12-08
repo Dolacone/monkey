@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.4.1
+// @version      1.4.2
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -78,8 +78,8 @@
   const tickTickTime = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+0000");
   // TickTick task bodies for a trip: one titled and due at LEAVE, one at the restock time, no reminder.
   const tickTickTasks = (c, timeZone) =>
-    [["leave", c.departAt], ["restock", c.restockAt]].map(([kind, at]) => ({
-      title: `${hm(at)} Torn travel: ${COUNTRY_NAME[c.country] ?? c.country} ${kind}`,
+    [[`Torn ${COUNTRY_NAME[c.country] ?? c.country}`, c.departAt], ["Torn restock", c.restockAt]].map(([name, at]) => ({
+      title: `${hm(at)} ${name}`,
       startDate: tickTickTime(at),
       dueDate: tickTickTime(at),
       isAllDay: false,

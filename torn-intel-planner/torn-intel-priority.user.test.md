@@ -21,7 +21,7 @@ Run with `node --test` in this folder.
 - `dmTone`（REQ-004 條件 7、8、9）：兩種 DM 都設好是藍底，設定失敗或只設好一種是紅底，其他不加底色。
   - 兩種都設好時，即使先前失敗過也是藍底。
 - `tickTickTasks`（REQ-008 條件 1、2、3）：
-  - 名稱是 `<HH:MM> Torn travel: <國家> leave` 與 `<HH:MM> Torn travel: <國家> restock`，`jap` 是 Japan，`uni` 是 United Kingdom。
+  - 名稱是 `<HH:MM> Torn <國家>` 與 `<HH:MM> Torn restock`，`jap` 是 Japan，`uni` 是 United Kingdom。
   - 名稱的時間和到期時間，leave task 是 LEAVE 本身，restock task 是補貨時間本身。
   - task 不帶提醒。
 - `statusText`（REQ-002 條件 16）：
