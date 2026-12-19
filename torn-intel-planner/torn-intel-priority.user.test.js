@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
 } = require('./torn-intel-priority.user.js');
 
@@ -275,3 +275,38 @@ test('ukNowTrip keeps the NOW row with the sell earning only when nothing is lef
   assert.equal(t.profit, (858986 - 815000) * 28);
   assert.equal(leaveText(t), 'NOW');
 });
+
+// Rows seen on torn-intel: UK NOW 846k/h, a UK Heather restock trip at the same rate, JPN 839k/h, HAW 645k/h.
+const nowRow = { ...trip('uni', 267, at(12, 0), at(14, 30), 2115000), id: 'uni:267:now' };
+const ukHeather = { ...trip('uni', 267, at(15, 16), at(17, 46), 2115000), id: 'uni:267:1' };
+const jpn = { ...trip('jap', 206, at(13, 32), at(17, 21), 3202000), id: 'jap:206:0' };
+const haw = { ...trip('haw', 1485, at(13, 31), at(15, 37), 1354500), id: 'haw:1485:0' };
+const ids = (rows) => rows.map((c) => c.id);
+
+// REQ-002 #21: a row earning less per hour than the UK NOW row is below NOW; an equal rate is not, and without a NOW row nothing is.
+test('belowNow compares the per-hour profit with the UK NOW row', () => {
+  assert.equal(belowNow(jpn, nowRow), true);
+  assert.equal(belowNow(ukHeather, nowRow), false);
+  assert.equal(belowNow(haw, null), false);
+});
+
+// REQ-002 #21: with hiding on, JPN at 839k/h and HAW drop out next to a 846k/h NOW row; the NOW row and the equal-rate UK trip stay.
+test('shownRows hides rows below the NOW per-hour profit', () => {
+  const view = { feasible: [nowRow, haw, jpn, ukHeather], chosen: [], periodEnd: null };
+  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'uni:267:1']);
+});
+
+// REQ-002 #21: a checked row stays listed even below NOW, so it can still be unchecked and its DMs cancelled.
+test('shownRows keeps a checked row below NOW', () => {
+  const view = { feasible: [nowRow, haw, jpn], chosen: [haw], periodEnd: null };
+  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'haw:1485:0']);
+});
+
+// REQ-002 #22 and #9, #13: with hiding off every profitable row in the period is listed; loss-making and out-of-period rows never are.
+test('shownRows lists every profitable in-period row when hiding is off', () => {
+  const loss = { ...trip('can', 206, at(13, 0), at(14, 0), -5000), id: 'can:206:0' };
+  const late = { ...trip('jap', 206, at(23, 30), at(3, 0), 3202000), id: 'jap:206:3' };
+  const view = { feasible: [nowRow, haw, jpn, loss, late], chosen: [], periodEnd: at(23, 0) };
+  assert.deepEqual(ids(shownRows(view, false)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
+});
+

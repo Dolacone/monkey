@@ -26,6 +26,8 @@ Run with `node --test` in this folder.
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
 - `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存和每分鐘消耗量，消耗量優先取 `currentDrainRatePerMin`。
 - `isProfitable`（REQ-002 條件 9）：該趟利潤大於 0 才列出，利潤為 0 或負數的航班不列。
+- `belowNow`（REQ-002 條件 21）：每小時利潤低於 UK NOW 列才算低於 NOW；相同時不算，沒有 NOW 列時都不算。
+- `shownRows`（REQ-002 條件 9、13、21、22）：隱藏開啟時，846k/h 的 NOW 旁邊 JPN 839k/h 和 HAW 不列出，NOW 和同為 846k/h 的 UK 航班列出；已勾選的 HAW 照樣列出；隱藏關閉時列出範圍內所有賺錢的航班。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。
 - `lineIndex`（REQ-005 條件 3、4，REQ-007 條件 3、4）：線放在 BUY 不晚於該時間的最後一列之後，沒有這種列時放在最前面，沒有時間時不放。

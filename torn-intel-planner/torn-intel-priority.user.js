@@ -57,6 +57,18 @@
   const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
   const perHour = (t) => t.profit / ((t.returnAt - t.departAt) / 3600e3);
   const isProfitable = (t) => t.profit > 0;
+  const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
+  const belowNow = (c, now) => now !== null && perHour(c) < perHour(now);
+  // Listed rows: profitable and in period; with hideBelowNow, rows earning less per hour than the UK NOW row drop out unless checked.
+  const shownRows = (view, hideBelowNow) => {
+    const now = view.feasible.find(isUkNow) ?? null;
+    return view.feasible.filter(
+      (c) =>
+        isProfitable(c) &&
+        inPeriod(c, view) &&
+        !(hideBelowNow && belowNow(c, now) && !view.chosen.some((t) => t.id === c.id)),
+    );
+  };
   const destOf = (country) => COUNTRY_ABBR[country] ?? country.toUpperCase();
   const hm = (ms) => new Date(ms).toTimeString().slice(0, 5);
   const amount = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : `${Math.round(v / 1e3)}k`);
@@ -155,7 +167,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
     };
     return;
@@ -184,6 +196,7 @@
     busy: false,
     collapsed: false,
     keyOpen: false,
+    hideBelowNow: true,
   });
 
   const loadPins = () => {
@@ -541,6 +554,7 @@
     .mode { color: #94a3b8; font-size: 11px; }
     button { font: inherit; color: #e2e8f0; background: #1e293b; border: 1px solid #334155; border-radius: 6px; padding: 1px 8px; cursor: pointer; }
     button:disabled { opacity: .4; cursor: default; }
+    button.on { color: #f8fafc; background: rgba(37, 99, 235, .25); border-color: #3b82f6; }
     .body { overflow: auto; }
     section { padding: 8px 12px; border-bottom: 1px solid #1e293b; }
     ul { list-style: none; margin: 0; padding: 0; }
@@ -581,8 +595,6 @@
       (t) => t.id !== c.id && c.departAt < t.returnAt + view.restMs && t.departAt - view.restMs < c.returnAt,
     ) ?? null;
 
-  const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
-
   const rowHtml = (c, view) => {
     const selected = view.chosen.some((t) => t.id === c.id);
     const clash = selected ? null : conflictOf(c, view);
@@ -610,7 +622,7 @@
   };
 
   const listHtml = (view) => {
-    const rows = view.feasible.filter((c) => isProfitable(c) && inPeriod(c, view));
+    const rows = shownRows(view, state.hideBelowNow);
     if (!rows.length) {
       return `<p class="empty">${view.periodEnd === null ? "No flight fits in the next 24h" : `No flight fits before ${hm(view.periodEnd)}`}</p>`;
     }
@@ -639,6 +651,7 @@
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
         <span class="mode">${manual ? "manual" : "priority"}</span>
         <button data-act="api">API</button>
+        <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
       </header>
       ${state.keyOpen ? `<div class="key"><input type="password" data-act="key" placeholder="TickTick API key"><button data-act="save">Save</button></div>` : ""}
@@ -667,6 +680,10 @@
         render();
       }
       if (el.dataset.act === "save") saveApiKey();
+      if (el.dataset.act === "now") {
+        state.hideBelowNow = !state.hideBelowNow;
+        render();
+      }
       if (el.dataset.act === "collapse") {
         state.collapsed = !state.collapsed;
         render();

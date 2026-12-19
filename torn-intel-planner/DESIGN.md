@@ -85,9 +85,15 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 勾選後依 manual 模式加入網站計畫。
   - 這趟沒有補貨時間，勾選不設 DM，也不建 TickTick task。
 
+## REQ-002 — 低於 NOW 的航班
+
+- 門檻取可飛航班中 `uni` `:now` 那一列的每小時利潤；沒有這一列時不隱藏任何航班。
+- 隱藏開關存在頁面記憶體，重新整理後回到開啟。
+- 隱藏只影響面板列表，不影響網站計畫和 footer。
+
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、UK 立即航班的物品挑選與抵達時庫存、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、UK 立即航班的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
