@@ -19,7 +19,6 @@
   const STORAGE_KEY = 'quickPurchase.countries';
   const SOUND_URL = 'https://cdn.pixabay.com/download/audio/2024/05/23/audio_336d55dfa8.mp3?filename=servant-bell-ring-2-211683.mp3';
   const FIELDS = [['hosp', 'Self-hosp'], ['sell', 'Sell'], ['buy', 'Buy']];
-  const DISABLE = 'disable';
   const BLOOD_BAGS = 'Blood Bag A+ & O+';
 
   // REQ-002 #3-4: black market items to sell and shop items to buy, keyed by Torn's country name.
@@ -76,7 +75,7 @@
     return {
       hosp: blood ? 'Blood Bag : A+' : null,
       med: blood ? 'Blood Bag : O+' : null,
-      sell: choice.sell && choice.sell !== DISABLE ? choice.sell : null,
+      sell: choice.sell || null,
       target: choice.buy || null,
     };
   }
@@ -446,7 +445,7 @@
     title.textContent = `Quick Purchase: ${country || 'no destination'}`;
     const lists = COUNTRY_ITEMS[country];
     if (!lists) return [title];
-    const options = { hosp: [DISABLE, BLOOD_BAGS], sell: [DISABLE, ...lists.sell], buy: lists.buy };
+    const options = { hosp: [BLOOD_BAGS], sell: lists.sell, buy: lists.buy };
     const saved = choices[country] || {};
     const form = document.createElement('form');
     for (const [key, text] of FIELDS) {

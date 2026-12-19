@@ -10,12 +10,12 @@ test('itemsFor maps Blood Bag A+ & O+ to the A+ self-hosp and O+ med-out items',
   assert.deepEqual(itemsFor({ hosp: 'Blood Bag A+ & O+', sell: 'Vicodin', buy: 'Xanax' }), CFG);
 });
 
-// REQ-002 #2-3: disable leaves no self-hosp, med-out, or sell item.
-test('itemsFor turns disable into no item', () => {
-  assert.deepEqual(itemsFor({ hosp: 'disable', sell: 'disable', buy: 'Heather' }), { hosp: null, med: null, sell: null, target: 'Heather' });
+// REQ-002 #2-3: a blank self-hosp or sell select leaves no self-hosp, med-out, or sell item.
+test('itemsFor turns a blank self-hosp or sell into no item', () => {
+  assert.deepEqual(itemsFor({ hosp: '', sell: '', buy: 'Heather' }), { hosp: null, med: null, sell: null, target: 'Heather' });
 });
 
-// REQ-002 #6: a country never chosen has empty selects, so no action has an item to use.
+// REQ-002 #6: a country never chosen has blank selects, so no action has an item to use.
 test('itemsFor of a country never chosen has no items', () => {
   assert.deepEqual(itemsFor({}), { hosp: null, med: null, sell: null, target: null });
   assert.deepEqual(itemsFor({ hosp: '', sell: '', buy: '' }), { hosp: null, med: null, sell: null, target: null });
@@ -77,8 +77,8 @@ test('packStep packs self-hosp, then med-out, then fills the free slots', () => 
   assert.deepEqual(packStep(['Blood Bag : A+', 'Blood Bag : O+', 'Vicodin'], 0, CFG), { act: null });
 });
 
-// REQ-003 #1: self-hosp disable packs no blood bags; sell disable leaves the free slots empty.
-test('packStep skips the parts set to disable', () => {
+// REQ-003 #1: a blank self-hosp packs no blood bags; a blank sell leaves the free slots empty.
+test('packStep skips the parts left blank', () => {
   const noHosp = { ...CFG, hosp: null, med: null };
   assert.deepEqual(packStep([], 38, noHosp), { act: 'fill', name: 'Vicodin' });
   const noSell = { ...CFG, sell: null };

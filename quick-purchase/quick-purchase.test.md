@@ -11,7 +11,7 @@ Run with `node --test` in this folder.
 
 - `itemsFor`（REQ-002 條件 2-4、6）：
   - `Blood Bag A+ & O+` 對應入院 `Blood Bag : A+` 與出院 `Blood Bag : O+`。
-  - `disable` 與沒選過的選單都沒有道具。
+  - 空白與沒選過的選單都沒有道具。
 - `barCountry`（REQ-002 條件 1）：飛行中取目的地，回程取到 `Torn`；海外取所在國家。
 - `COUNTRY_ITEMS`（REQ-002 條件 1、3、4）：鍵與旅行社的 11 個目的地名稱相同；United Kingdom 的 sell 有 Xanax、buy 有 Heather。
 - `parseStock`：stock 格文字解析成數字，含 `stock` 標籤與千分位逗號。
@@ -20,7 +20,7 @@ Run with `node --test` in this folder.
 - `checkRestock`（REQ-006 條件 1）：目標商品和上一次讀數比，第一次讀數大於 0 或增加時觸發。
   - 商店沒有該商品的列時，保留上一次讀數。
 - `packStep`（REQ-003 條件 1）：入院道具、出院道具、填滿賣出道具，最後顯示已打包。
-  - self-hosp 是 `disable` 時直接填滿；sell 是 `disable` 時不填滿。
+  - self-hosp 空白時直接填滿；sell 空白時不填滿。
 - `abroadStep`（REQ-005 條件 1）：
   - 住院中，有出院道具且目標商品有庫存才出院。
   - 不在醫院，先賣出，再在目標商品有庫存時購買。

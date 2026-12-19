@@ -34,8 +34,8 @@
 ## 設定
 
 - `localStorage` 鍵 `quickPurchase.countries`，值為 JSON `{ "<國家>": { hosp, sell, buy } }`。
-  - 例如 `{ "United Kingdom": { "hosp": "disable", "sell": "Xanax", "buy": "Heather" } }`。
-  - 空字串表示該選單沒選過。
+  - 例如 `{ "United Kingdom": { "hosp": "", "sell": "Xanax", "buy": "Heather" } }`。
+  - 空字串是空白選項。
 - 設定表 `div.qp-settings` 插在 `#travel-root` 前面。
   - 內含標題 `Quick Purchase: <國家>` 與三個 `select`：`#qp-hosp`、`#qp-sell`、`#qp-buy`。
   - 目前國家不在 `COUNTRY_ITEMS` 時，只有標題。
