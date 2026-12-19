@@ -53,13 +53,13 @@
   const byLeaveThenBack = (a, b) => a.departAt - b.departAt || a.returnAt - b.returnAt;
   const isNow = (c) => String(c.id).endsWith(":now");
   const isUkNow = (c) => c.country === "uni" && isNow(c);
-  // The UK immediate flight comes first; the other rows follow LEAVE, then BACK.
+  // The first row (the UK earliest flight) comes first; the other rows follow LEAVE, then BACK.
   const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
   const perHour = (t) => t.profit / ((t.returnAt - t.departAt) / 3600e3);
   const isProfitable = (t) => t.profit > 0;
   const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
   const belowNow = (c, now) => now !== null && perHour(c) < perHour(now);
-  // Listed rows: profitable and in period; with hideBelowNow, rows earning less per hour than the UK NOW row drop out unless checked.
+  // Listed rows: profitable and in period; with hideBelowNow, rows earning less per hour than the first row drop out unless checked.
   const shownRows = (view, hideBelowNow) => {
     const now = view.feasible.find(isUkNow) ?? null;
     return view.feasible.filter(
@@ -74,7 +74,8 @@
   const amount = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : `${Math.round(v / 1e3)}k`);
   const money = (v) => `$${amount(v)}`;
   const profitText = (t) => `${money(t.profit)} (${amount(perHour(t))}/h)`;
-  const leaveText = (c) => (isUkNow(c) ? "NOW" : hm(c.departAt));
+  // The first row shows NOW when it leaves at the plan's window start.
+  const leaveText = (c, windowStart) => (isUkNow(c) && c.departAt <= windowStart ? "NOW" : hm(c.departAt));
   // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now and drain per minute; blackMarket: the Black Market part of shop.
   const marketFrom = (bazaarPrices, live, shops) => {
     const black = new Set(shops.blackMarket ?? []);
@@ -116,14 +117,15 @@
     if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
     return trip;
   };
-  // The UK immediate flight: leaves at departAt and buys the UK item with the highest buy earning among those left on the shelf at arrival.
-  // Stock at arrival = stock now minus drainPerMin over the flight; restocks during the flight are not counted.
-  const ukNowTrip = (market, departAt, flightMs, carry, ticket) => {
+  // The UK earliest flight: leaves at departAt and buys the UK item with the highest buy earning among those left on the shelf at arrival.
+  // Stock at arrival = stock now minus drainPerMin from now until arrival; restocks before arrival are not counted.
+  const ukNowTrip = (market, departAt, flightMs, carry, ticket, now) => {
+    const drainMin = (departAt + flightMs - now) / 60e3;
     const best = (market.shop.uni ?? [])
       .filter((i) => market.bazaar[i.itemId] > 0)
       .map((i) => ({
         ...i,
-        units: Math.max(0, Math.min(carry, Math.floor(i.quantity - i.drainPerMin * (flightMs / 60e3)))),
+        units: Math.max(0, Math.min(carry, Math.floor(i.quantity - i.drainPerMin * drainMin))),
         each: market.bazaar[i.itemId] - i.cost,
       }))
       .filter((i) => i.each > 0 && i.units > 0)
@@ -183,6 +185,7 @@
     arriveEarlyMin: 0,
     arriveEarlyOverrides: {},
     departFrom: null,
+    windowStart: null,
     view: null,
     armed: { leave: [], restock: [] },
     dmFailed: new Set(),
@@ -242,7 +245,7 @@
     const flightSec = FLIGHT_SEC.uni[ticket];
     const ukNow =
       state.market && flightSec && state.departFrom !== null
-        ? ukNowTrip(state.market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket)
+        ? ukNowTrip(state.market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket, Date.now())
         : null;
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
@@ -280,6 +283,7 @@
     state.carryMultiplierAt = opts.carryMultiplierAt ?? (() => 1);
     state.arriveEarlyMin = opts.arriveEarlyMin ?? 0;
     state.arriveEarlyOverrides = opts.arriveEarlyOverrides ?? {};
+    state.windowStart = Number.isFinite(opts.windowStart) ? opts.windowStart : null;
     state.departFrom = Number.isFinite(opts.windowStart) ? Math.max(opts.windowStart, opts.departNotBefore ?? opts.windowStart) : null;
     return build(sources, opts);
   };
@@ -608,7 +612,7 @@
     const backTone = backClasses.length ? ` class="${backClasses.join(" ")}"` : "";
     return `<li class="row${selected ? " on" : ""}${clash ? " clash" : ""}${tone ? ` ${tone}` : ""}">
       <label><input type="checkbox" data-act="trip" data-id="${c.id}"${selected ? " checked" : ""}${clash || state.busy ? " disabled" : ""}>
-        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
+        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c, state.windowStart)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
       <span class="profit">${profitText(c)}</span>
     </li>`;
   };

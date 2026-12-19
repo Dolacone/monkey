@@ -93,5 +93,5 @@
   - 網站重新 build 後可能改變。
   - `window.__tiPriority.patched` 少於 3 項時，到網站新的 chunk 找回對應的模組與 export。
 - 立即航班以航班 id 結尾為 `:now` 判斷，UK 立即航班另外要求國家為 `uni`。
-- 網站候選航班裡的 UK 立即航班不列出，面板的 UK 立即航班由腳本從 `/api/foreign-stock/live` 產生。
+- 網站候選航班裡的 UK 立即航班不列出，面板第一列由腳本從 `/api/foreign-stock/live` 產生。
 - `uipref_dp_favorites` 是網站 `prefs.dp_favorites` 的本機副本，key 名稱由網站決定。

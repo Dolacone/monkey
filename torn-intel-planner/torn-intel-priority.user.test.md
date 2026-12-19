@@ -13,8 +13,10 @@ Run with `node --test` in this folder.
 - `isPinned`（REQ-001 條件 1）：國家和物品都相同才算優先組合。
   - 同物品不同國家、同國家不同物品都不算。
 - `byLeaveThenBack`（REQ-002 條件 9）：依 LEAVE 排序，LEAVE 相同時依 BACK 排序。
-- `byListOrder`（REQ-002 條件 9、20）：UK 立即航班排第一列，即使它的 LEAVE 比較晚；其他國家的立即航班照 LEAVE 排序。
-- `leaveText`（REQ-002 條件 20）：只有 UK 立即航班的 LEAVE 顯示 `NOW`，JPN 立即航班和 UK 等補貨的航班顯示時間。
+- `byListOrder`（REQ-002 條件 9、20）：第一列（UK `:now`）排最前面，即使它的 LEAVE 比較晚；其他國家的立即航班照 LEAVE 排序。
+- `leaveText`（REQ-002 條件 20）：
+  - 第一列在網站計畫起點出發時，LEAVE 顯示 `NOW`；JPN 立即航班和 UK 等補貨的航班顯示時間。
+  - 飛往 UK 途中，第一列 18:05 才能出發時，LEAVE 顯示 `18:05`。
 - `withEarnings`（REQ-009 條件 1、2、3）：
   - Japan Xanax 的利潤是 bazaar 價減國外價乘 28，加上 Vicodin 的 sell earning。
   - UK 買 Inkwell 的航班也加上 Xanax 的 sell earning。
@@ -22,11 +24,12 @@ Run with `node --test` in this folder.
   - 目的地沒有賺錢的 Black Market 物品時，只有 buy earning。
   - 網站原本的利潤被取代。
   - 買的物品沒有 bazaar 價時沿用網站的 buy 利潤，價格還沒讀到時航班不變。
-- `ukNowTrip`（REQ-002 條件 20）：網站沒有 UK 立即航班也產生 NOW 列；挑抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
+- `ukNowTrip`（REQ-002 條件 20）：網站沒有 UK 立即航班也產生第一列；挑抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
+  - 晚出發時，庫存消耗從現在算到抵達：Heather 撐得過 76 分鐘的飛行，撐不過等 2 小時 16 分鐘再飛，改挑 Inkwell。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
 - `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存和每分鐘消耗量，消耗量優先取 `currentDrainRatePerMin`。
 - `isProfitable`（REQ-002 條件 9）：該趟利潤大於 0 才列出，利潤為 0 或負數的航班不列。
-- `belowNow`（REQ-002 條件 21）：每小時利潤低於 UK NOW 列才算低於 NOW；相同時不算，沒有 NOW 列時都不算。
+- `belowNow`（REQ-002 條件 21）：每小時利潤低於第一列才算低於 NOW；相同時不算，沒有第一列時都不算。
 - `shownRows`（REQ-002 條件 9、13、21、22）：隱藏開啟時，846k/h 的 NOW 旁邊 JPN 839k/h 和 HAW 不列出，NOW 和同為 846k/h 的 UK 航班列出；已勾選的 HAW 照樣列出；隱藏關閉時列出範圍內所有賺錢的航班。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。

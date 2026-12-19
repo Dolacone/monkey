@@ -232,22 +232,27 @@ test('byListOrder puts the UK immediate flight first and orders the rest by LEAV
   assert.deepEqual(rows.sort(byListOrder).map((r) => r.id), ['uni:1246:now', 'uni:1246:0', 'haw:1485:2', 'jap:206:now']);
 });
 
-// REQ-002: only the UK immediate flight shows NOW in LEAVE.
-test('leaveText shows NOW for the UK immediate flight and the clock time otherwise', () => {
-  assert.equal(leaveText({ id: 'uni:1246:now', country: 'uni', departAt: at(11, 59) }), 'NOW');
-  assert.equal(leaveText({ id: 'jap:1333:now', country: 'jap', departAt: at(11, 59) }), '11:59');
-  assert.equal(leaveText({ id: 'uni:1246:1', country: 'uni', departAt: at(18, 13) }), '18:13');
+// REQ-002 #20: only the first row shows NOW in LEAVE, and only once its departure time has come.
+test('leaveText shows NOW for the first row leaving now and the clock time otherwise', () => {
+  assert.equal(leaveText({ id: 'uni:1246:now', country: 'uni', departAt: at(11, 59) }, at(11, 59)), 'NOW');
+  assert.equal(leaveText({ id: 'jap:1333:now', country: 'jap', departAt: at(11, 59) }, at(11, 59)), '11:59');
+  assert.equal(leaveText({ id: 'uni:1246:1', country: 'uni', departAt: at(18, 13) }, at(11, 59)), '18:13');
+});
+
+// REQ-002 #20: in flight to the UK at 15:49, the earliest departure back in Torn is 18:05, so LEAVE shows 18:05 instead of NOW.
+test('leaveText shows the earliest departure time while the first row cannot leave yet', () => {
+  assert.equal(leaveText({ id: 'uni:267:now', country: 'uni', departAt: at(18, 5) }, at(15, 49)), '18:05');
 });
 
 // REQ-002 #20: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.
 test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
-  const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt');
+  const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34));
   assert.equal(t.id, 'uni:267:now');
   assert.equal(t.itemName, 'Heather');
   assert.equal(t.units, 28);
   assert.equal(t.profit, (35000 - 5000) * 28 + (858986 - 815000) * 28);
   assert.equal([t.departAt, t.buyAt, t.returnAt].map((ms) => new Date(ms).toTimeString().slice(0, 5)).join(' '), '12:34 13:50 15:06');
-  assert.equal(leaveText(t), 'NOW');
+  assert.equal(leaveText(t, at(12, 34)), 'NOW');
 });
 
 // REQ-002 #20: only items still on the shelf at arrival count; Heather in stock now but drained within the 76-minute flight loses to Inkwell.
@@ -261,19 +266,36 @@ test('ukNowTrip skips an item that sells out before arrival and buys only what i
       ],
     },
   };
-  const t = ukNowTrip(drained, at(12, 0), 4560e3, 28, 'wlt');
+  const t = ukNowTrip(drained, at(12, 0), 4560e3, 28, 'wlt', at(12, 0));
   assert.equal(t.itemName, 'Inkwell');
   assert.equal(t.units, 2);
   assert.equal(t.profit, (11000 - 380) * 2 + (858986 - 815000) * 28);
 });
 
+// REQ-002 #20: leaving later, the shelf keeps draining until arrival; Heather lasts a 76-minute flight from now but not a 2h16m wait plus the flight.
+test('ukNowTrip counts the drain from now until arrival when the flight leaves later', () => {
+  const slow = {
+    ...market,
+    shop: {
+      uni: [
+        { itemId: 267, itemName: 'Heather', cost: 5000, quantity: 5000, drainPerMin: 30 },
+        { itemId: 1246, itemName: 'Inkwell', cost: 380, quantity: 400, drainPerMin: 0.5 },
+      ],
+    },
+  };
+  assert.equal(ukNowTrip(slow, at(15, 49), 4560e3, 28, 'wlt', at(15, 49)).itemName, 'Heather');
+  const later = ukNowTrip(slow, at(18, 5), 4560e3, 28, 'wlt', at(15, 49));
+  assert.equal(later.itemName, 'Inkwell');
+  assert.equal(later.departAt, at(18, 5));
+});
+
 // REQ-002 #20: with nothing left to buy at arrival, the NOW row still exists and carries Xanax out.
 test('ukNowTrip keeps the NOW row with the sell earning only when nothing is left to buy', () => {
   const empty = { ...market, shop: { uni: [{ itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 0, drainPerMin: 76.7 }] } };
-  const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt');
+  const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt', at(12, 0));
   assert.equal(t.units, 0);
   assert.equal(t.profit, (858986 - 815000) * 28);
-  assert.equal(leaveText(t), 'NOW');
+  assert.equal(leaveText(t, at(12, 0)), 'NOW');
 });
 
 // Rows seen on torn-intel: UK NOW 846k/h, a UK Heather restock trip at the same rate, JPN 839k/h, HAW 645k/h.

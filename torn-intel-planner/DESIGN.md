@@ -71,14 +71,17 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - `expectedProfit` 的 buy earning 以 `expectedUnits` 計算。
 - sell earning 的攜帶量取 `carry × carryMultiplierAt(departAt)`，和 DM 請求的攜帶量同一來源。
 
-## REQ-002 — UK 立即航班
+## REQ-002 — 第一列
 
-- UK 立即航班由腳本自己產生，不讀網站候選航班裡的 `uni` `:now` 航班。
+- 第一列是腳本自己產生的 `uni` `:now` 航班，不讀網站候選航班裡的 `uni` `:now` 航班。
   - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法。
+  - 網站的 `departNotBefore` 是 Departure Planner 的 `firstDepartureNotBefore`：回到 Torn 的時間加 rest 分鐘，以及住院結束時間，兩者取晚的。
+    - 兩者分別受網站 Options 的 wait for flight 與 wait for hospital 控制。
+  - 出發時間不晚於 `windowStart` 時，LEAVE 顯示 `NOW`；否則顯示出發時刻。
   - 飛行時間取 `FLIGHT_SEC.uni[ticket]`，`ticket` 取第一個釘選航班的票種。
 - 物品從 `/api/foreign-stock/live` 的 UK 全部物品挑，不經網站篩選。
-  - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 飛行分鐘，和網站估算貨架存量的消耗率同一來源。
-  - 飛行中的補貨不計入。
+  - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 現在到抵達的分鐘，和網站估算貨架存量的消耗率同一來源。
+  - 抵達前的補貨不計入。
   - 買的數量 = min(攜帶量, 抵達時庫存)，取 buy earning 總額最高的物品。
   - 沒有物品可買時，這趟只有 sell earning。
 - 它只加入可飛判斷和面板，不加入 priority 模式交給 `planDay` 的候選。
@@ -87,15 +90,16 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## REQ-002 — 低於 NOW 的航班
 
-- 門檻取可飛航班中 `uni` `:now` 那一列的每小時利潤；沒有這一列時不隱藏任何航班。
+- 門檻取可飛航班中第一列（`uni` `:now`）的每小時利潤；沒有這一列時不隱藏任何航班。
 - 隱藏開關存在頁面記憶體，重新整理後回到開啟。
 - 隱藏只影響面板列表，不影響網站計畫和 footer。
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、UK 立即航班的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
-  - 價格 API 的回應格式、真實候選航班重算後的利潤、UK 立即航班通過可飛判斷。
+  - 價格 API 的回應格式、真實候選航班重算後的利潤、第一列通過可飛判斷。
+  - 飛往 UK 途中 15:54：第一列出發時間 18:05 與網站 `departNotBefore` 相同，LEAVE 顯示 `18:05`。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。
