@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const {
   pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
+  tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -242,6 +242,20 @@ test('leaveText shows NOW for the first row leaving now and the clock time other
 // REQ-002 #20: in flight to the UK at 15:49, the earliest departure back in Torn is 18:05, so LEAVE shows 18:05 instead of NOW.
 test('leaveText shows the earliest departure time while the first row cannot leave yet', () => {
   assert.equal(leaveText({ id: 'uni:267:now', country: 'uni', departAt: at(18, 5) }, at(15, 49)), '18:05');
+});
+
+// REQ-002 #20: at 04:05 inside a 01:00-06:00 sleep window the site rejects leaving now as afk-departure; the first row still shows, other rows do not.
+test('canFly lets only the first row through the sleep-window reasons', () => {
+  const first = { ...trip('uni', 267, at(4, 5), at(6, 37)), id: 'uni:267:now' };
+  const other = { ...trip('uni', 268, at(4, 5), at(6, 42)), id: 'uni:268:0' };
+  const siteNow = { ...trip('jap', 206, at(4, 5), at(7, 40)), id: 'jap:206:now' };
+  assert.equal(canFly(first, 'afk-departure'), true);
+  assert.equal(canFly(first, 'afk-purchase'), true);
+  assert.equal(canFly(first, 'cash-cap'), false);
+  assert.equal(canFly(first, undefined), true);
+  assert.equal(canFly(other, 'afk-departure'), false);
+  assert.equal(canFly(siteNow, 'afk-departure'), false);
+  assert.equal(canFly(other, undefined), true);
 });
 
 // REQ-002 #20: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.

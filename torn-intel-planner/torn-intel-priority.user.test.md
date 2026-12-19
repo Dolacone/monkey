@@ -17,6 +17,7 @@ Run with `node --test` in this folder.
 - `leaveText`（REQ-002 條件 20）：
   - 第一列在網站計畫起點出發時，LEAVE 顯示 `NOW`；JPN 立即航班和 UK 等補貨的航班顯示時間。
   - 飛往 UK 途中，第一列 18:05 才能出發時，LEAVE 顯示 `18:05`。
+- `canFly`（REQ-002 條件 9、20）：睡眠時段內 04:05，網站回 `afk-departure` 或 `afk-purchase` 時，第一列可飛，其他 UK 航班和 JPN 立即航班不可飛；`cash-cap` 時第一列也不可飛。
 - `withEarnings`（REQ-009 條件 1、2、3）：
   - Japan Xanax 的利潤是 bazaar 價減國外價乘 28，加上 Vicodin 的 sell earning。
   - UK 買 Inkwell 的航班也加上 Xanax 的 sell earning。

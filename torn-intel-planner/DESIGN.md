@@ -85,6 +85,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 買的數量 = min(攜帶量, 抵達時庫存)，取 buy earning 總額最高的物品。
   - 沒有物品可買時，這趟只有 sell earning。
 - 它只加入可飛判斷和面板，不加入 priority 模式交給 `planDay` 的候選。
+  - 可飛判斷的理由是 `afk-departure` 或 `afk-purchase` 時，第一列照樣列出；其他理由照樣排除它。
   - 勾選後依 manual 模式加入網站計畫。
   - 這趟沒有補貨時間，勾選不設 DM，也不建 TickTick task。
 
@@ -96,10 +97,11 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
   - 價格 API 的回應格式、真實候選航班重算後的利潤、第一列通過可飛判斷。
   - 飛往 UK 途中 15:54：第一列出發時間 18:05 與網站 `departNotBefore` 相同，LEAVE 顯示 `18:05`。
+  - 睡眠時段 01:00-06:00 內的 04:21：網站對第一列回 `afk-departure`，面板第一列仍顯示 `NOW`。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。

@@ -2,7 +2,7 @@
 
 ## 情境
 
-> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。網站沒排出 UK 立即航班時也要「把NOW弄出來 = best buy + sell」。每小時利潤比 NOW 低的航班擠滿列表：使用者要「earn per hour 比 NOW 低的都不要呈現了」，「已勾選的維持顯示」，並「多做一個 button (next to `API` button) 決定是否隱藏」：頁面載入時「預設隱藏低於 now 的項目」，「讓使用者自己手動點開」。飛行中時第一列仍顯示 `NOW`：使用者要它顯示「我最快時間回城之後的下一次出發時間 (instead of NOW)」，「把 first row 的定義改為：最快出發的目標」。
+> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。網站沒排出 UK 立即航班時也要「把NOW弄出來 = best buy + sell」。每小時利潤比 NOW 低的航班擠滿列表：使用者要「earn per hour 比 NOW 低的都不要呈現了」，「已勾選的維持顯示」，並「多做一個 button (next to `API` button) 決定是否隱藏」：頁面載入時「預設隱藏低於 now 的項目」，「讓使用者自己手動點開」。飛行中時第一列仍顯示 `NOW`：使用者要它顯示「我最快時間回城之後的下一次出發時間 (instead of NOW)」，「把 first row 的定義改為：最快出發的目標」。睡眠時段內第一列消失：使用者回報「it is not showing the line for "NOW"」，並選擇睡眠時段內第一列照樣顯示 `NOW`。
 
 ## 行為
 
@@ -55,6 +55,8 @@
       - 下一次出發時間和 Departure Planner 的最早出發時間相同，例如回到 Torn 的時間加上 rest。
       - 例如飛往 UK、最早 18:05 出發時，LEAVE 顯示 `18:05`。
     - 不限釘選的物品和網站篩選：物品是該時間出發、抵達時還買得到的 UK 物品中，buy earning 加 sell earning 最高的一個，例如 Heather。
+    - 第一列不受睡眠時段限制。
+      - 例如睡眠時段是 01:00-06:00、人在 Torn、現在 04:05 時，LEAVE 顯示 `NOW`。
 
 ### 低於 NOW 的航班
 

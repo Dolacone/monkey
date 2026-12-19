@@ -55,6 +55,9 @@
   const isUkNow = (c) => c.country === "uni" && isNow(c);
   // The first row (the UK earliest flight) comes first; the other rows follow LEAVE, then BACK.
   const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
+  const SLEEP_REASONS = new Set(["afk-departure", "afk-purchase"]);
+  // A row can fly when the site's check finds no reason against it; the first row ignores the sleep-window reasons.
+  const canFly = (c, reason) => !reason || (isUkNow(c) && SLEEP_REASONS.has(reason));
   const perHour = (t) => t.profit / ((t.returnAt - t.departAt) / 3600e3);
   const isProfitable = (t) => t.profit > 0;
   const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
@@ -170,7 +173,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
+      tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
   }
@@ -252,7 +255,7 @@
     const fixed = args.pinned ?? [];
     const busy = [...(args.busy ?? []), ...fixed.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
     const reasons = state.checkTrips ? state.checkTrips(listed, args, busy) : new Map();
-    const feasible = listed.filter((c) => !reasons.get(c.id)).sort(byListOrder);
+    const feasible = listed.filter((c) => canFly(c, reasons.get(c.id))).sort(byListOrder);
     const selection = loadSelection();
     const result = selection.manual
       ? planDay({
