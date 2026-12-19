@@ -1,7 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone, tickTickTasks } = require('./torn-intel-priority.user.js');
+const {
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+  tickTickTasks, marketFrom, sellPick, withEarnings,
+} = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
 const trip = (country, itemId, leave, back, profit = 0) => ({ country, itemId, departAt: leave, returnAt: back, profit });
@@ -123,4 +126,96 @@ test('tickTickTasks titles the leave task with time and country, the restock tas
   assert.equal(leave.isAllDay, false);
   assert.equal(leave.timeZone, 'Asia/Taipei');
   assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, '12:34 Torn United Kingdom');
+});
+
+// Prices seen on torn-intel: UK and Japan shop prices, Torn bazaar prices.
+const market = {
+  bazaar: { 206: 815000, 205: 1781, 196: 10000, 1246: 11000 },
+  blackMarket: {
+    uni: [{ itemId: 206, cost: 858986 }, { itemId: 196, cost: 10396 }],
+    jap: [{ itemId: 206, cost: 700302 }, { itemId: 205, cost: 5550 }],
+    arg: [{ itemId: 196, cost: 9000 }],
+  },
+};
+const flight = (country, itemId, unitCost, units, extra = {}) => ({
+  id: `${country}:${itemId}:0`, country, itemId, units, cashRequired: unitCost * units, profit: 1, expectedProfit: 1, expectedUnits: units, ...extra,
+});
+
+// REQ-009 #1, #2, #3: Japan Xanax earns bazaar minus shop price per bought unit, plus Vicodin, Japan's best Black Market sale, per carried unit.
+test('withEarnings adds the buy earning at bazaar price and the best Black Market sell earning', () => {
+  const t = withEarnings(flight('jap', 206, 700302, 28), market, 28);
+  assert.equal(t.profit, (815000 - 700302) * 28 + (5550 - 1781) * 28);
+  assert.equal(t.profit, 3211544 + 105532);
+  assert.equal(t.expectedProfit, t.profit);
+});
+
+// REQ-009 #3: a UK trip carries Xanax out, whatever it buys there.
+test('withEarnings adds the Xanax sale to a UK trip that buys another item', () => {
+  const t = withEarnings(flight('uni', 1246, 380, 28, { id: 'uni:1246:now' }), market, 28);
+  assert.equal(t.profit, (11000 - 380) * 28 + 1231608);
+});
+
+// REQ-009 #3: the sell earning follows the trip's carry, the bought units only drive the buy earning.
+test('withEarnings sells the carried amount even when fewer units are bought', () => {
+  const t = withEarnings(flight('uni', 1246, 380, 10, { expectedUnits: 6 }), market, 56);
+  assert.equal(t.profit, (11000 - 380) * 10 + (858986 - 815000) * 56);
+  assert.equal(t.expectedProfit, (11000 - 380) * 6 + (858986 - 815000) * 56);
+});
+
+// REQ-009 #3: with no Black Market item above its bazaar price, the trip carries nothing out.
+test('withEarnings leaves out the sell earning when no Black Market item pays more than bazaar', () => {
+  const t = withEarnings(flight('arg', 1246, 380, 28), market, 28);
+  assert.equal(t.profit, (11000 - 380) * 28);
+  assert.equal(withEarnings(flight('haw', 1246, 380, 28), market, 28).profit, (11000 - 380) * 28);
+});
+
+// REQ-009 #1: the site's own price setting is not used once the bazaar price is known.
+test('withEarnings replaces the site profit with the bazaar-based profit', () => {
+  const t = withEarnings(flight('arg', 1246, 380, 28, { profit: 999, expectedProfit: 999 }), market, 28);
+  assert.equal(t.profit, (11000 - 380) * 28);
+  assert.equal(t.expectedProfit, (11000 - 380) * 28);
+});
+
+test('withEarnings keeps the site buy profit for an item without a bazaar price, and the trip as is before prices load', () => {
+  const c = flight('uni', 999, 500, 28, { profit: 50000, expectedProfit: 40000 });
+  assert.equal(withEarnings(c, market, 28).profit, 50000 + 1231608);
+  assert.equal(withEarnings(c, market, 28).expectedProfit, 40000 + 1231608);
+  assert.equal(withEarnings(c, null, 28), c);
+});
+
+// REQ-009 #3: the pick is the highest positive gain among Black Market items with a bazaar price.
+test('sellPick takes the Black Market item paying most above bazaar, or none', () => {
+  assert.deepEqual(sellPick(market, 'uni'), { itemId: 206, gain: 43986 });
+  assert.deepEqual(sellPick(market, 'jap'), { itemId: 205, gain: 3769 });
+  assert.equal(sellPick(market, 'arg'), null);
+  assert.equal(sellPick(market, 'haw'), null);
+});
+
+// REQ-009 #3: only Black Market items count as sellable; prices come from torn-intel's bazaar, live and shops responses.
+test('marketFrom keeps bazaar prices and the Black Market shop prices per country', () => {
+  const m = marketFrom(
+    { prices: { 206: { market: 830504, bazaar: 815000 }, 384: { market: 73265, bazaar: null } } },
+    { countries: [{ yataCode: 'uni', items: [{ itemId: 206, cost: 858986 }, { itemId: 266, cost: 200 }] }] },
+    { blackMarket: ['uni:206', 'jap:206'] },
+  );
+  assert.deepEqual(m.bazaar, { 206: 815000 });
+  assert.deepEqual(m.blackMarket, { uni: [{ itemId: 206, cost: 858986 }] });
+});
+
+// REQ-002: the UK immediate flight is the first row; other immediate flights stay in LEAVE order.
+test('byListOrder puts the UK immediate flight first and orders the rest by LEAVE, then BACK', () => {
+  const rows = [
+    { ...trip('jap', 206, at(11, 0), at(14, 30)), id: 'jap:206:now' },
+    { ...trip('uni', 1246, at(11, 59), at(14, 31)), id: 'uni:1246:now' },
+    { ...trip('haw', 1485, at(11, 0), at(13, 10)), id: 'haw:1485:2' },
+    { ...trip('uni', 1246, at(9, 0), at(11, 30)), id: 'uni:1246:0' },
+  ];
+  assert.deepEqual(rows.sort(byListOrder).map((r) => r.id), ['uni:1246:now', 'uni:1246:0', 'haw:1485:2', 'jap:206:now']);
+});
+
+// REQ-002: only the UK immediate flight shows NOW in LEAVE.
+test('leaveText shows NOW for the UK immediate flight and the clock time otherwise', () => {
+  assert.equal(leaveText({ id: 'uni:1246:now', country: 'uni', departAt: at(11, 59) }), 'NOW');
+  assert.equal(leaveText({ id: 'jap:1333:now', country: 'jap', departAt: at(11, 59) }), '11:59');
+  assert.equal(leaveText({ id: 'uni:1246:1', country: 'uni', departAt: at(18, 13) }), '18:13');
 });

@@ -21,7 +21,8 @@
   - 替換成功的項目以 `<模組 id>.<export 名稱>` 加入 `window.__tiPriority.patched`。
 - 網站呼叫排程函式、而且候選中有優先組合航班時，腳本重算計畫，並在下一個 animation frame 重繪面板。
 - `setInterval` 每 30 秒重繪面板。
-- `setInterval` 每 120 秒重新讀取 DM 狀態、藥物冷卻、OC 時間和飛行狀態。
+- `setInterval` 每 120 秒重新讀取 DM 狀態、藥物冷卻、OC 時間、飛行狀態和物品價格。
+- 讀到物品價格後，腳本重算計畫並重繪面板。
 - 每次排程時，重新讀取 `localStorage` 的 `uipref_dp_favorites` 作為優先組合。
 - 面板的 shadow root 監聽 `change`（勾選框）和 `click`（按鈕）。
 
@@ -48,6 +49,9 @@
 | `/api/members/<playerId>/bars` | GET | 讀 `cooldowns.drug`（秒） |
 | `/api/foreign-stock/my-travel` | GET | 讀 `traveling`、`destination.name`、`arrivalAt`、`abroad`、`abroadCode`、`abroadName` |
 | `/api/travel/checkpoints` | GET | 讀 `ocReadyAt`（毫秒） |
+| `/api/foreign-stock/bazaar-prices` | GET | 讀 `prices[itemId].bazaar`，作為 bazaar 價 |
+| `/api/foreign-stock/live` | GET | 讀 `countries[].yataCode` 與 `items[].itemId`、`cost`，作為 Black Market 物品的國外價 |
+| `/api/foreign-stock/shops` | GET | 讀 `blackMarket`（`<國家>:<itemId>`），判斷 Black Market 物品 |
 
 - 只有 `source` 為 `plan`、而且有 `targetAt` 的提醒算 plan DM。
 - `plan-alerts` 每次 POST 都會取代同一種的所有 plan DM。
@@ -88,5 +92,5 @@
 - 模組 id 與 export 名稱是網站目前 build 的值。
   - 網站重新 build 後可能改變。
   - `window.__tiPriority.patched` 少於 3 項時，到網站新的 chunk 找回對應的模組與 export。
-- 立即航班以航班 id 結尾為 `:now` 判斷。
+- 立即航班以航班 id 結尾為 `:now` 判斷，UK 立即航班另外要求國家為 `uni`。
 - `uipref_dp_favorites` 是網站 `prefs.dp_favorites` 的本機副本，key 名稱由網站決定。

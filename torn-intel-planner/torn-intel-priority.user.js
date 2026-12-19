@@ -21,6 +21,7 @@
   const PLAN_ALERTS_URL = "/api/foreign-stock/plan-alerts";
   const TRAVEL_URL = "/api/foreign-stock/my-travel";
   const CHECKPOINTS_URL = "/api/travel/checkpoints";
+  const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", "/api/foreign-stock/live", "/api/foreign-stock/shops"];
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
   const TICKTICK_KEY = "tickTickApiKey";
   const TASKS_KEY = "tiPriorityTickTickTasks";
@@ -50,6 +51,10 @@
   const pinsFrom = (raw) => JSON.parse(raw ?? "[]").map((f) => ({ country: f.code, itemId: f.itemId }));
   const isPinned = (pins, c) => pins.some((p) => p.country === c.country && p.itemId === c.itemId);
   const byLeaveThenBack = (a, b) => a.departAt - b.departAt || a.returnAt - b.returnAt;
+  const isNow = (c) => String(c.id).endsWith(":now");
+  const isUkNow = (c) => c.country === "uni" && isNow(c);
+  // The UK immediate flight comes first; the other rows follow LEAVE, then BACK.
+  const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
   const perHour = (t) => t.profit / ((t.returnAt - t.departAt) / 3600e3);
   const isProfitable = (t) => t.profit > 0;
   const destOf = (country) => COUNTRY_ABBR[country] ?? country.toUpperCase();
@@ -57,6 +62,38 @@
   const amount = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : `${Math.round(v / 1e3)}k`);
   const money = (v) => `$${amount(v)}`;
   const profitText = (t) => `${money(t.profit)} (${amount(perHour(t))}/h)`;
+  const leaveText = (c) => (isUkNow(c) ? "NOW" : hm(c.departAt));
+  // bazaar: Torn bazaar price by item id; blackMarket: per country, the Black Market items at that country's shop price.
+  const marketFrom = (bazaarPrices, live, shops) => {
+    const black = new Set(shops.blackMarket ?? []);
+    const bazaar = {};
+    for (const [id, p] of Object.entries(bazaarPrices.prices ?? {})) if (p?.bazaar > 0) bazaar[id] = p.bazaar;
+    const blackMarket = {};
+    for (const country of live.countries ?? []) {
+      blackMarket[country.yataCode] = (country.items ?? [])
+        .filter((i) => i.cost > 0 && black.has(`${country.yataCode}:${i.itemId}`))
+        .map((i) => ({ itemId: i.itemId, cost: i.cost }));
+    }
+    return { bazaar, blackMarket };
+  };
+  // The country's Black Market item with the highest overseas-minus-bazaar gain per item above 0, or null.
+  const sellPick = (market, country) =>
+    (market.blackMarket[country] ?? [])
+      .filter((i) => market.bazaar[i.itemId] > 0)
+      .map((i) => ({ itemId: i.itemId, gain: i.cost - market.bazaar[i.itemId] }))
+      .reduce((best, i) => (i.gain > 0 && (best === null || i.gain > best.gain) ? i : best), null);
+  // Trip profit = buy earning (bazaar minus overseas price per bought unit) + sell earning (best Black Market gain per carried unit).
+  // An item without a bazaar price keeps the site's buy profit.
+  const withEarnings = (c, market, carry) => {
+    if (market === null) return c;
+    const bazaar = market.bazaar[c.itemId];
+    const buyEach = bazaar > 0 && c.units > 0 ? bazaar - c.cashRequired / c.units : null;
+    const sell = (sellPick(market, c.country)?.gain ?? 0) * carry;
+    const buy = (units, siteProfit) => (buyEach === null ? siteProfit : buyEach * units);
+    const trip = { ...c, profit: buy(c.units, c.profit) + sell };
+    if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
+    return trip;
+  };
   const statusText = (travel, ticket, now) => {
     if (travel === null) return "";
     if (travel.traveling) return `${travel.name} at ${hm(travel.arrivalAt)}`;
@@ -87,7 +124,10 @@
     }));
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { pinsFrom, isPinned, byLeaveThenBack, isProfitable, destOf, money, profitText, statusText, lineIndex, inFlight, dmTone, tickTickTasks };
+    module.exports = {
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+      tickTickTasks, marketFrom, sellPick, withEarnings,
+    };
     return;
   }
 
@@ -107,6 +147,7 @@
     drugReadyAt: null,
     ocAt: null,
     travel: null,
+    market: null,
     leadMinutes: 10,
     message: "",
     busy: false,
@@ -121,7 +162,6 @@
       return [];
     }
   };
-  const isNow = (c) => String(c.id).endsWith(":now");
   // Same restock cycle: within half a restock interval, or 15 minutes when the interval is unknown.
   const sameCycle = (a, b, intervalMin) => Math.abs(a - b) < (intervalMin > 0 ? 0.5 * intervalMin * 60e3 : 15 * 60e3);
   const slotOf = (c) => ({ country: c.country, itemId: c.itemId, now: isNow(c), restockAt: c.restockAt ?? null, intervalMin: c.intervalMin ?? null });
@@ -151,13 +191,16 @@
 
   const planWithPriority = (planDay, args) => {
     const pins = loadPins();
-    const candidates = args.candidates.filter((c) => isPinned(pins, c));
+    const earn = (c) => withEarnings(c, state.market, state.carry * state.carryMultiplierAt(c.departAt));
+    const candidates = args.candidates.filter((c) => isPinned(pins, c)).map(earn);
     if (candidates.length === 0) return planDay(args);
+    const ukNow = args.candidates.filter(isUkNow).map(earn).sort((a, b) => b.profit - a.profit)[0] ?? null;
+    const listed = ukNow && !candidates.some((c) => c.id === ukNow.id) ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
     const busy = [...(args.busy ?? []), ...fixed.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
-    const reasons = state.checkTrips ? state.checkTrips(candidates, args, busy) : new Map();
-    const feasible = candidates.filter((c) => !reasons.get(c.id)).sort(byLeaveThenBack);
+    const reasons = state.checkTrips ? state.checkTrips(listed, args, busy) : new Map();
+    const feasible = listed.filter((c) => !reasons.get(c.id)).sort(byListOrder);
     const selection = loadSelection();
     const result = selection.manual
       ? planDay({
@@ -170,8 +213,9 @@
     const sleepStarts = (args.afk ?? []).map((a) => a.startAt).filter((at) => at > args.windowStart);
     const periodEnd = sleepStarts.length ? Math.min(...sleepStarts) : null;
     const firstView = state.view === null;
-    state.view = { feasible, chosen: result.trips.filter((t) => isPinned(pins, t)), fixed, restMs, periodEnd };
+    state.view = { feasible, chosen: result.trips.filter((t) => isPinned(pins, t) || t.id === ukNow?.id), fixed, restMs, periodEnd };
     if (firstView) {
+      refreshMarket();
       loadLeadMinutes();
       refreshAlerts();
       refreshDrugCooldown();
@@ -386,6 +430,18 @@
     render();
   };
 
+  const refreshMarket = async () => {
+    try {
+      const [bazaar, live, shops] = await Promise.all(MARKET_URLS.map(async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(url);
+        return res.json();
+      }));
+      state.market = marketFrom(bazaar, live, shops);
+      state.replan?.();
+    } catch {}
+  };
+
   const refreshTravel = async () => {
     try {
       const res = await fetch(TRAVEL_URL);
@@ -503,7 +559,7 @@
     const backTone = backClasses.length ? ` class="${backClasses.join(" ")}"` : "";
     return `<li class="row${selected ? " on" : ""}${clash ? " clash" : ""}${tone ? ` ${tone}` : ""}">
       <label><input type="checkbox" data-act="trip" data-id="${c.id}"${selected ? " checked" : ""}${clash || state.busy ? " disabled" : ""}>
-        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${hm(c.departAt)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
+        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
       <span class="profit">${profitText(c)}</span>
     </li>`;
   };
@@ -615,6 +671,7 @@
   setInterval(render, 30e3);
   setInterval(() => {
     if (!state.view) return;
+    refreshMarket();
     refreshAlerts();
     refreshDrugCooldown();
     refreshOc();

@@ -55,10 +55,34 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - TickTick 請求失敗不影響勾選結果和 DM。
 - 面板每次重繪會重建 HTML，重繪時保留 API key 輸入框已輸入的內容和焦點。
 
+## REQ-009 — 價格來源
+
+- bazaar 價取 `/api/foreign-stock/bazaar-prices` 的 `bazaar`。
+- 買的物品的國外價取候選航班的 `cashRequired / units`。
+- 賣的物品只看 `/api/foreign-stock/shops` 的 `blackMarket`，國外價取 `/api/foreign-stock/live` 該國該物品的 `cost`。
+- 價格每 120 秒更新，更新後重算面板，網站計畫在網站下一次排程時跟上。
+- 價格讀到之前，候選航班沿用網站的利潤。
+- 買的物品沒有 bazaar 價時，buy earning 沿用網站的利潤。
+
+## REQ-009 — 排程用的利潤
+
+- 排程補丁先把候選航班的 `profit` 和 `expectedProfit` 換成 buy earning 加 sell earning，再交給網站的 `planDay`。
+  - 網站排程的權重讀 `profit`、`rankBonus`、`expectedProfit`。
+  - `expectedProfit` 的 buy earning 以 `expectedUnits` 計算。
+- sell earning 的攜帶量取 `carry × carryMultiplierAt(departAt)`，和 DM 請求的攜帶量同一來源。
+
+## REQ-002 — UK 立即航班
+
+- UK 立即航班取網站候選航班中國家為 `uni`、id 結尾為 `:now` 的航班，有多個時取利潤最高的。
+- 它只加入可飛判斷和面板，不加入 priority 模式交給 `planDay` 的候選。
+  - 勾選後依 manual 模式加入網站計畫。
+- 網站的篩選放行的物品，才會成為 UK 立即航班。
+
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
+  - 價格 API 的回應格式、真實候選航班重算後的利潤、UK 立即航班通過可飛判斷。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。

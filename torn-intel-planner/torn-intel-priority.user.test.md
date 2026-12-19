@@ -13,6 +13,17 @@ Run with `node --test` in this folder.
 - `isPinned`（REQ-001 條件 1）：國家和物品都相同才算優先組合。
   - 同物品不同國家、同國家不同物品都不算。
 - `byLeaveThenBack`（REQ-002 條件 9）：依 LEAVE 排序，LEAVE 相同時依 BACK 排序。
+- `byListOrder`（REQ-002 條件 9、20）：UK 立即航班排第一列，即使它的 LEAVE 比較晚；其他國家的立即航班照 LEAVE 排序。
+- `leaveText`（REQ-002 條件 20）：只有 UK 立即航班的 LEAVE 顯示 `NOW`，JPN 立即航班和 UK 等補貨的航班顯示時間。
+- `withEarnings`（REQ-009 條件 1、2、3）：
+  - Japan Xanax 的利潤是 bazaar 價減國外價乘 28，加上 Vicodin 的 sell earning。
+  - UK 買 Inkwell 的航班也加上 Xanax 的 sell earning。
+  - sell earning 乘攜帶量，buy earning 乘購買數量；`expectedProfit` 的 buy earning 乘 `expectedUnits`。
+  - 目的地沒有賺錢的 Black Market 物品時，只有 buy earning。
+  - 網站原本的利潤被取代。
+  - 買的物品沒有 bazaar 價時沿用網站的 buy 利潤，價格還沒讀到時航班不變。
+- `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
+- `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。
 - `isProfitable`（REQ-002 條件 9）：該趟利潤大於 0 才列出，利潤為 0 或負數的航班不列。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。

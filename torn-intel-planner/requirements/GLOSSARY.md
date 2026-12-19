@@ -6,6 +6,12 @@
 | 釘選 | torn-intel Destinations 表格中加上星號的「國家 + 物品」列 |
 | 航班 | 一趟來回：出發（LEAVE）、在國外購買（BUY）、回到 Torn（BACK） |
 | 立即航班 | 買國外目前庫存、不等補貨的航班，沒有補貨時間 |
+| bazaar 價 | torn-intel 提供的 Torn bazaar 價格 |
+| 國外價 | 國外商店的售價 |
+| buy earning | 在國外買、帶回 Torn 賣的收益 |
+| sell earning | 從 Torn 帶出去、賣給國外商店的收益 |
+| Black Market 物品 | 國外商店以國外價全價收購的物品，例如 UK 的 Xanax |
+| 攜帶量 | 一趟最多能帶的物品數量，例如 28 |
 | 排程補丁 | 替換網站排程函式的補丁 |
 | 可飛判斷補丁 | 取得網站航班限制檢查的補丁 |
 | 網站計畫 | torn-intel Departure Planner 排出的當天行程（時間軸與 Trips） |
