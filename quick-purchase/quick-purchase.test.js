@@ -1,28 +1,42 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { withDefaults, packageSettings, parseTargets, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
+const { COUNTRY_ITEMS, itemsFor, barCountry, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
 
 const CFG = { target: 'Xanax', sell: 'Vicodin', hosp: 'Blood Bag : A+', med: 'Blood Bag : O+' };
 
-// REQ-002 #4: a field saved empty falls back to its default; filled fields keep the typed value.
-test('withDefaults fills empty fields with their defaults', () => {
-  assert.deepEqual(withDefaults({ target: '', sell: 'Speed', hosp: '', med: 'Morphine' }),
-    { target: 'Xanax, Shark Fin, Turtle Shell', sell: 'Speed', hosp: 'Blood Bag : A+', med: 'Morphine' });
-  assert.deepEqual(withDefaults(CFG), CFG);
+// REQ-002 #2-4: the self-hosp pair and the chosen sell and buy items are what the actions use.
+test('itemsFor maps Blood Bag A+ & O+ to the A+ self-hosp and O+ med-out items', () => {
+  assert.deepEqual(itemsFor({ hosp: 'Blood Bag A+ & O+', sell: 'Vicodin', buy: 'Xanax' }), CFG);
 });
 
-// REQ-002 #5: bag order self-hosp, med-out, sell becomes the three item settings; the target stays.
-test('packageSettings reads the bag in self-hosp, med-out, sell order', () => {
-  assert.deepEqual(packageSettings(['Blood Bag : B+', 'Morphine', 'Speed'], CFG),
-    { target: 'Xanax', hosp: 'Blood Bag : B+', med: 'Morphine', sell: 'Speed' });
+// REQ-002 #2-3: disable leaves no self-hosp, med-out, or sell item.
+test('itemsFor turns disable into no item', () => {
+  assert.deepEqual(itemsFor({ hosp: 'disable', sell: 'disable', buy: 'Heather' }), { hosp: null, med: null, sell: null, target: 'Heather' });
 });
 
-// REQ-002 #1: several targets in one field, comma-separated, order kept.
-test('parseTargets splits the target field on commas in order', () => {
-  assert.deepEqual(parseTargets('Xanax, Shark Fin'), ['Xanax', 'Shark Fin']);
-  assert.deepEqual(parseTargets('Xanax'), ['Xanax']);
-  assert.deepEqual(parseTargets(' Xanax ,, Blood Bag : A+ ,'), ['Xanax', 'Blood Bag : A+']);
+// REQ-002 #6: a country never chosen has empty selects, so no action has an item to use.
+test('itemsFor of a country never chosen has no items', () => {
+  assert.deepEqual(itemsFor({}), { hosp: null, med: null, sell: null, target: null });
+  assert.deepEqual(itemsFor({ hosp: '', sell: '', buy: '' }), { hosp: null, med: null, sell: null, target: null });
+});
+
+// REQ-002 #1: in flight the destination, abroad the country you are in; a flight home names Torn, which has no settings.
+test('barCountry reads the destination in flight and the country abroad', () => {
+  assert.equal(barCountry('Torn to United Kingdom.Remaining Flight Time 00:42:10'), 'United Kingdom');
+  assert.equal(barCountry('Japan to Torn.Remaining Flight Time 03:10:00'), 'Torn');
+  assert.equal(barCountry('You are in Cayman Islands and have $784,680. You are carrying 0 / 29 items'), 'Cayman Islands');
+  assert.equal(barCountry(''), null);
+  assert.equal(COUNTRY_ITEMS.Torn, undefined);
+});
+
+// REQ-002 #1, #3-4: the lists are keyed by the country names Torn's travel agency uses.
+test('COUNTRY_ITEMS has a sell and buy list for every travel agency destination', () => {
+  const agency = ['Mexico', 'Cayman Islands', 'Canada', 'Hawaii', 'United Kingdom', 'Argentina', 'Switzerland', 'Japan', 'China', 'UAE', 'South Africa'];
+  assert.deepEqual(Object.keys(COUNTRY_ITEMS).sort(), [...agency].sort());
+  assert.ok(COUNTRY_ITEMS['United Kingdom'].sell.includes('Xanax'));
+  assert.ok(COUNTRY_ITEMS['United Kingdom'].buy.includes('Heather'));
+  assert.ok(!COUNTRY_ITEMS['United Kingdom'].sell.includes('Heather'));
 });
 
 test('parseStock reads the stock cell text including the screen-reader label', () => {
@@ -42,24 +56,17 @@ test('isRestock fires on a non-zero first reading and on any increase', () => {
   assert.equal(isRestock(5, 5), false);
 });
 
-// REQ-006 #1: any one target restocking alerts; each target is compared with its own last reading.
-test('checkRestock alerts when any target restocks', () => {
-  const first = checkRestock({}, [{ name: 'Xanax', stock: 0 }, { name: 'Shark Fin', stock: 0 }]);
-  assert.equal(first.restocked, false);
-  assert.deepEqual(first.next, { Xanax: 0, 'Shark Fin': 0 });
-
-  const second = checkRestock(first.next, [{ name: 'Xanax', stock: 0 }, { name: 'Shark Fin', stock: 5 }]);
-  assert.equal(second.restocked, true);
-
-  assert.equal(checkRestock({}, [{ name: 'Xanax', stock: 0 }, { name: 'Shark Fin', stock: 38 }]).restocked, true);
-  assert.equal(checkRestock({ Xanax: 9, 'Shark Fin': 5 }, [{ name: 'Xanax', stock: 3 }, { name: 'Shark Fin', stock: 5 }]).restocked, false);
+// REQ-006 #1: the target is compared with its own last reading.
+test('checkRestock alerts on the first non-zero reading and on increases', () => {
+  assert.deepEqual(checkRestock(undefined, 0), { restocked: false, next: 0 });
+  assert.deepEqual(checkRestock(0, 5), { restocked: true, next: 5 });
+  assert.deepEqual(checkRestock(undefined, 38), { restocked: true, next: 38 });
+  assert.deepEqual(checkRestock(9, 3), { restocked: false, next: 3 });
 });
 
 // REQ-006 #1: a target missing from this shop does not reset its reading or alert.
-test('checkRestock skips targets without a stock row', () => {
-  const r = checkRestock({ Xanax: 4 }, [{ name: 'Xanax', stock: null }, { name: 'Shark Fin', stock: 0 }]);
-  assert.equal(r.restocked, false);
-  assert.deepEqual(r.next, { Xanax: 4, 'Shark Fin': 0 });
+test('checkRestock keeps the last reading when the target has no stock row', () => {
+  assert.deepEqual(checkRestock(4, null), { restocked: false, next: 4 });
 });
 
 // REQ-003 #1: one item per click, self-hosp, then med-out, then fill.
@@ -70,14 +77,22 @@ test('packStep packs self-hosp, then med-out, then fills the free slots', () => 
   assert.deepEqual(packStep(['Blood Bag : A+', 'Blood Bag : O+', 'Vicodin'], 0, CFG), { act: null });
 });
 
-// REQ-005 #1: in hospital, med out only after a target is in stock.
-test('abroadStep meds out in hospital when a target is in stock', () => {
+// REQ-003 #1: self-hosp disable packs no blood bags; sell disable leaves the free slots empty.
+test('packStep skips the parts set to disable', () => {
+  const noHosp = { ...CFG, hosp: null, med: null };
+  assert.deepEqual(packStep([], 38, noHosp), { act: 'fill', name: 'Vicodin' });
+  const noSell = { ...CFG, sell: null };
+  assert.deepEqual(packStep(['Blood Bag : A+', 'Blood Bag : O+'], 36, noSell), { act: null });
+});
+
+// REQ-005 #1: in hospital, med out only after the target is in stock.
+test('abroadStep meds out in hospital when the target is in stock', () => {
   assert.equal(abroadStep({ hospital: true, hasMed: true, sellCount: 36, inStock: true }), 'med');
   assert.equal(abroadStep({ hospital: true, hasMed: true, sellCount: 36, inStock: false }), null);
   assert.equal(abroadStep({ hospital: true, hasMed: false, sellCount: 36, inStock: true }), null);
 });
 
-// REQ-005 #1: out of hospital, sell everything first, then buy while a target is in stock.
+// REQ-005 #1: out of hospital, sell everything first, then buy while the target is in stock.
 test('abroadStep sells before buying out of hospital', () => {
   assert.equal(abroadStep({ hospital: false, hasMed: false, sellCount: 36, inStock: false }), 'sell');
   assert.equal(abroadStep({ hospital: false, hasMed: false, sellCount: 0, inStock: true }), 'buy');
@@ -85,17 +100,13 @@ test('abroadStep sells before buying out of hospital', () => {
   assert.equal(abroadStep({ hospital: false, hasMed: false, sellCount: 0, inStock: false }), null);
 });
 
-// REQ-005 #1: the first target in stock fills what it can; leftover slots go to the next target on the next trigger.
-test('buyPlan buys the first target in stock, capped by its stock', () => {
-  assert.deepEqual(buyPlan([{ name: 'Xanax', stock: 10 }, { name: 'Shark Fin', stock: 500 }], 29),
-    { name: 'Xanax', stock: 10, amount: 10 });
-  assert.deepEqual(buyPlan([{ name: 'Xanax', stock: 0 }, { name: 'Shark Fin', stock: 500 }], 19),
-    { name: 'Shark Fin', stock: 500, amount: 19 });
-  assert.deepEqual(buyPlan([{ name: 'Xanax', stock: 855 }, { name: 'Shark Fin', stock: 500 }], 29),
-    { name: 'Xanax', stock: 855, amount: 29 });
-  assert.deepEqual(buyPlan([{ name: 'Xanax', stock: null }, { name: 'Shark Fin', stock: 3 }], 29),
-    { name: 'Shark Fin', stock: 3, amount: 3 });
-  assert.equal(buyPlan([{ name: 'Xanax', stock: 0 }, { name: 'Shark Fin', stock: null }], 29), null);
+// REQ-005 #1: buy the target up to the smaller of free slots and stock.
+test('buyPlan buys the target in stock, capped by free slots and stock', () => {
+  assert.deepEqual(buyPlan({ name: 'Xanax', stock: 10 }, 29), { name: 'Xanax', stock: 10, amount: 10 });
+  assert.deepEqual(buyPlan({ name: 'Xanax', stock: 855 }, 29), { name: 'Xanax', stock: 855, amount: 29 });
+  assert.equal(buyPlan({ name: 'Xanax', stock: 0 }, 29), null);
+  assert.equal(buyPlan({ name: 'Xanax', stock: null }, 29), null);
+  assert.equal(buyPlan(null, 29), null);
 });
 
 // REQ-003 #2: the faction copy is packed when both exist.

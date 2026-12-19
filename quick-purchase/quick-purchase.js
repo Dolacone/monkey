@@ -2,7 +2,7 @@
 // @name         Torn: Quick Purchase
 // @namespace    quick-purchase
 // @version      1.5.3
-// @description  Alert when any target abroad item restocks; each click on the travel message bar (or q / space) packs at the travel agency, self-hosps in flight, and abroad meds out, sells the packed item, and buys the targets in order
+// @description  Per-country self-hosp, sell and buy choices; alert when the target abroad item restocks; each click on the travel message bar (or q / space) packs at the travel agency, self-hosps in flight, and abroad meds out, sells the packed item, and buys the target
 // @author       Dolacone
 // @match        https://www.torn.com/page.php?sid=travel*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/quick-purchase/quick-purchase.js
@@ -16,24 +16,75 @@
 
   // ---- Settings (REQ-002) ----
 
-  const DEFAULTS = { target: 'Xanax, Shark Fin, Turtle Shell', sell: 'Vicodin', hosp: 'Blood Bag : A+', med: 'Blood Bag : O+' };
-  const LABELS = { target: 'Target item', sell: 'Sell item', hosp: 'Self-hosp item', med: 'Med-out item' };
-  const STORAGE_KEY = 'quickPurchase.settings';
+  const STORAGE_KEY = 'quickPurchase.countries';
   const SOUND_URL = 'https://cdn.pixabay.com/download/audio/2024/05/23/audio_336d55dfa8.mp3?filename=servant-bell-ring-2-211683.mp3';
+  const FIELDS = [['hosp', 'Self-hosp'], ['sell', 'Sell'], ['buy', 'Buy']];
+  const DISABLE = 'disable';
+  const BLOOD_BAGS = 'Blood Bag A+ & O+';
 
-  // REQ-002 #4: an empty field saves its default.
-  function withDefaults(values) {
-    return Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, values[k] || DEFAULTS[k]]));
+  // REQ-002 #3-4: black market items to sell and shop items to buy, keyed by Torn's country name.
+  const COUNTRY_ITEMS = {
+    Mexico: {
+      sell: ['Obsidian Point', 'Opium', 'Shrooms', 'Speed', 'Vicodin'],
+      buy: ['9mm Uzi', 'AK-47', 'ArmaLite M-15A4', 'Axe', 'Bolt Cutters', 'Bottle of Tequila', 'Card Skimmer', 'Claymore Mine', 'Cobra Derringer', 'Crazy Straw', 'Dahlia', 'Desert Eagle', 'Flak Jacket', 'Flare Gun', 'Heckler & Koch SL8', 'Jaguar Plushie', 'Kevlar Gloves', 'Leather Bullwhip', 'M249 SAW', 'Mayan Statue', 'Minigun', 'Ninja Claws', 'Obsidian Point', 'Opium', 'Outer Tactical Vest', 'Samurai Sword', 'Shrooms', 'Speed', 'Springfield 1911', 'Taser', 'Trench Coat', 'Vicodin', 'Yucca Plant', 'Zip Ties'],
+    },
+    'Cayman Islands': {
+      sell: ['Bearer Bond', 'Cannabis', 'Speed'],
+      buy: ['Banana Orchid', 'Bearer Bond', 'Bikini', 'Cannabis', 'Diamond Bladed Knife', 'Diving Gloves', 'Flippers', 'Harpoon', 'Naval Cutlass', 'Nodding Turtle', 'Snorkel', 'Speed', 'Speedo', 'Steel Drum', 'Stingray Plushie', 'Tavor TAR-21', 'Trout', 'Wetsuit'],
+    },
+    Canada: {
+      sell: ['Bear Gall', 'Cannabis', 'Ecstasy', 'Insulin', 'Ketamine', 'Opium', 'PCP', 'Quartz Point', 'Xanax'],
+      buy: ['Aluminum Plate', 'Bear Gall', 'Cannabis', 'Crocus', 'Dog Treats', 'Ecstasy', 'Fire Hydrant', 'Hockey Stick', 'Ice Pick', 'Insulin', 'Ithaca 37', 'Ketamine', 'Lorcin 380', 'Mountie Hat', 'Opium', 'PCP', 'PVC Cards', 'Quartz Point', 'Safety Boots', 'Wolverine Plushie', 'Xanax'],
+    },
+    Hawaii: {
+      sell: ['Basalt Point', 'Cannabis', 'LSD', 'PCP', 'Shark Fin', 'Speed', 'Turtle Shell'],
+      buy: ['Basalt Point', 'Bushmaster Carbon 15', 'Cannabis', 'Coconut Bra', 'HEG', 'Large Suitcase', 'LSD', 'Medium Suitcase', 'Orchid', 'PCP', 'Pele Charm', 'Shark Fin', 'Small Suitcase', 'Speed', 'Taurus', 'Turtle Shell', 'Type 98 Anti Tank'],
+    },
+    'United Kingdom': {
+      sell: ['Cannabis', 'Chert Point', 'Ecstasy', 'Ketamine', 'Opium', 'Xanax'],
+      buy: ['Cannabis', 'Chert Point', 'Claymore Sword', 'Cricket Bat', 'Crossbow', 'Dart Board', 'Ecstasy', 'Enfield SA-80', 'Flail', 'Frying Pan', 'Grenade', 'Heather', 'Inkwell', 'Ketamine', 'Model Space Ship', 'Nessie Plushie', 'Opium', 'Paper Weight', 'Red Fox Plushie', 'Sextant', 'Ship in a Bottle', 'Stick Grenade', "Tailor's Dummy", 'WWII Helmet', 'Xanax'],
+    },
+    Argentina: {
+      sell: ['Cannabis', 'Chalcedony Point', 'Meteorite Fragment', 'Patagonian Fossil', 'Shrooms'],
+      buy: ['Cannabis', 'Ceibo Flower', 'Chalcedony Point', 'Compass', 'Flamethrower', 'Lighter', 'Liquid Body Armor', 'Macana', 'Meteorite Fragment', 'Monkey Plushie', 'Patagonian Fossil', 'Shrooms', 'Soccer Ball', 'Tear Gas', 'Throwing Knife'],
+    },
+    Switzerland: {
+      sell: ['Ephedrine Powder', 'Ergotamine Ampoule', 'LSD', 'Safrole Oil', 'Shrooms'],
+      buy: ['Chamois Plushie', 'Dozen White Roses', 'Edelweiss', 'Ephedrine Powder', 'Ergotamine Ampoule', 'Flash Grenade', 'Jackhammer', 'LSD', 'Neumune Tablet', 'Safrole Oil', 'Shrooms', 'SIG 552', 'Snowboard', 'Swiss Army Knife'],
+    },
+    Japan: {
+      sell: ['Cannabis', 'Counterfeit Manga', 'Ecstasy', 'Speed', 'Vicodin', 'Whale Meat', 'Xanax'],
+      buy: ['Bonded Latex', 'Bottle of Sake', 'BT MP9', 'Cannabis', 'Chain Whip', 'Cherry Blossom', 'Chopsticks', 'Counterfeit Manga', 'Ecstasy', 'Flexible Body Armor', 'Glow Stick', 'Hydrochloric Acid', 'Kabuki Mask', 'Kama', 'Kodachi', 'Maneki Neko', 'Metal Nunchaku', 'Ninja Star', 'Sai', 'Sensu', 'Speed', 'Sumo Doll', 'Vicodin', 'Whale Meat', 'Wooden Nunchaku', 'Xanax', 'Yakitori Lantern'],
+    },
+    China: {
+      sell: ['Blank Casino Chips', 'Ketamine', 'Opium', 'Pangolin Scales', 'Speed', 'Tiger Bone Powder'],
+      buy: ['Blank Casino Chips', 'Blowgun', 'Bo Staff', 'Construction Helmet', 'Fireworks', 'Guandao', 'Jade Buddha', 'Katana', 'Ketamine', 'Magnesium Shavings', 'Opium', 'Panda Plushie', 'Pangolin Scales', 'Peony', 'Printing Paper', 'Qsz-92', 'SKS Carbine', 'Speed', 'Stick of Dynamite', 'Tiger Bone Powder', 'Twin Tiger Hooks', 'Wushu Double Axes'],
+    },
+    UAE: {
+      sell: ['Ambergris Lump', 'Natural Pearls', 'Opium', 'Speed', 'Vicodin'],
+      buy: ['Ambergris Lump', 'Camel Plushie', 'Gold Laptop', 'Gold Plated AK-47', 'Handbag', 'Natural Pearls', 'Opium', 'Pink Mac-10', 'Potassium Nitrate', 'Proda Sunglasses', 'Speed', 'Sports Shades', 'Sports Sneakers', 'Tribulus Omanense', 'Vicodin'],
+    },
+    'South Africa': {
+      sell: ['Cannabis', 'Ketamine', 'Opium', 'Quartzite Point', 'Raw Ivory', 'Speed', 'Uncut Diamonds', 'Xanax'],
+      buy: ['African Violet', 'Afro Comb', 'Cannabis', 'Combat Boots', 'Combat Gloves', 'Combat Helmet', 'Combat Pants', 'Combat Vest', 'Elephant Statue', 'Ketamine', 'Knuckle Dusters', 'Lion Plushie', 'Mag 7', 'Opium', 'Quartzite Point', 'Raw Ivory', 'Smoke Grenade', 'Spear', 'Speed', 'Uncut Diamonds', 'Vektor CR-21', 'Xanax'],
+    },
+  };
+
+  // REQ-002 #2-4: one country's choices as the items the actions use; null means none.
+  function itemsFor(choice) {
+    const blood = choice.hosp === BLOOD_BAGS;
+    return {
+      hosp: blood ? 'Blood Bag : A+' : null,
+      med: blood ? 'Blood Bag : O+' : null,
+      sell: choice.sell && choice.sell !== DISABLE ? choice.sell : null,
+      target: choice.buy || null,
+    };
   }
 
-  // REQ-002 #5: the bag holds self-hosp, med-out, then the sell item.
-  function packageSettings(names, cfg) {
-    return { ...cfg, hosp: names[0] ?? cfg.hosp, med: names[1] ?? cfg.med, sell: names[2] ?? cfg.sell };
-  }
-
-  // REQ-002 #1: comma-separated, in buy order.
-  function parseTargets(text) {
-    return String(text).split(',').map((s) => s.trim()).filter(Boolean);
+  // REQ-002 #1: abroad "You are in <country> and have ..."; in flight "<from> to <to>.".
+  function barCountry(text) {
+    const s = String(text || '').trim();
+    return (/You are in (.+?) and have/.exec(s) || /^.+? to (.+?)\./.exec(s))?.[1] ?? null;
   }
 
   // ---- Restock (REQ-006 #1) ----
@@ -47,24 +98,17 @@
     return prev === undefined ? now > 0 : now > prev;
   }
 
-  // Readings are kept per target; a target without a stock row keeps its last reading.
-  function checkRestock(last, stocks) {
-    const next = { ...last };
-    let restocked = false;
-    for (const { name, stock } of stocks) {
-      if (stock === null) continue;
-      if (isRestock(last[name], stock)) restocked = true;
-      next[name] = stock;
-    }
-    return { restocked, next };
+  // A target without a stock row keeps its last reading.
+  function checkRestock(last, stock) {
+    return stock === null ? { restocked: false, next: last } : { restocked: isRestock(last, stock), next: stock };
   }
 
   // ---- Steps (REQ-003 #1, REQ-005 #1) ----
 
-  function packStep(names, free, cfg) {
-    if (!names.includes(cfg.hosp)) return { act: 'pack', name: cfg.hosp };
-    if (!names.includes(cfg.med)) return { act: 'pack', name: cfg.med };
-    if (free > 0) return { act: 'fill', name: cfg.sell };
+  function packStep(names, free, items) {
+    if (items.hosp && !names.includes(items.hosp)) return { act: 'pack', name: items.hosp };
+    if (items.med && !names.includes(items.med)) return { act: 'pack', name: items.med };
+    if (items.sell && free > 0) return { act: 'fill', name: items.sell };
     return { act: null };
   }
 
@@ -74,10 +118,9 @@
     return inStock ? 'buy' : null;
   }
 
-  // REQ-005 #1: first target in stock, in the set order, up to its stock.
-  function buyPlan(stocks, free) {
-    const hit = stocks.find((s) => s.stock > 0);
-    return hit ? { ...hit, amount: Math.min(free, hit.stock) } : null;
+  // REQ-005 #1: up to the target's stock.
+  function buyPlan(target, free) {
+    return target && target.stock > 0 ? { ...target, amount: Math.min(free, target.stock) } : null;
   }
 
   // REQ-003 #2: faction copy first.
@@ -140,7 +183,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { withDefaults, packageSettings, parseTargets, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
+    module.exports = { COUNTRY_ITEMS, itemsFor, barCountry, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
     return;
   }
 
@@ -152,6 +195,7 @@
   const ROWS = "[class*='stockTableWrapper___'] li";
   const INVENTORY = "ul[aria-label^='Inventory']";
   const CASH = '#user-money';
+  const DESTINATION = "[class*='destDropdownToggler___'] [class*='fromToValue___']";
 
   const style = document.createElement('style');
   style.textContent =
@@ -167,30 +211,25 @@
   const sound = new Audio(SOUND_URL);
   sound.preload = 'auto';
 
-  function loadSettings() {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULTS));
-      return { ...DEFAULTS };
-    }
+  function loadChoices() {
     try {
-      return { ...DEFAULTS, ...JSON.parse(raw) };
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
     } catch (e) {
-      return { ...DEFAULTS };
+      return {};
     }
   }
 
-  let cfg = loadSettings();
-  let lastStock = {};
+  let choices = loadChoices();
+  let lastStock;
   let alerted = false;
   let cashAlerted = false;
   let wasAgency = false;
   let bodyBackground = '';
 
-  function saveSettings(next) {
-    cfg = next;
-    lastStock = {};
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+  function saveChoice(country, choice) {
+    choices = { ...choices, [country]: choice };
+    lastStock = undefined;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(choices));
   }
 
   function inFlight() {
@@ -199,6 +238,16 @@
 
   function atAgency() {
     return !inFlight() && document.body.dataset.country === 'torn' && !!document.querySelector(INVENTORY);
+  }
+
+  function currentCountry() {
+    if (inFlight()) return barCountry(document.querySelector(FLIGHT_BAR)?.textContent);
+    if (atAgency()) return document.querySelector(DESTINATION)?.textContent.trim() || null;
+    return barCountry(document.querySelector(BAR)?.textContent);
+  }
+
+  function currentItems() {
+    return itemsFor(choices[currentCountry()] || {});
   }
 
   function barSelector() {
@@ -219,12 +268,10 @@
     status.textContent = text;
   }
 
-  function targetStocks() {
-    const rows = [...document.querySelectorAll(ROWS)];
-    return parseTargets(cfg.target).map((name) => {
-      const li = rows.find((r) => r.querySelector("button[class*='itemNameButton___']")?.textContent.trim() === name);
-      return { name, li, stock: readStock(li) };
-    });
+  function targetStock(name) {
+    if (!name) return null;
+    const li = [...document.querySelectorAll(ROWS)].find((r) => r.querySelector("button[class*='itemNameButton___']")?.textContent.trim() === name);
+    return { name, li, stock: readStock(li) };
   }
 
   function readStock(li) {
@@ -314,7 +361,7 @@
     if (isLowCash(cash)) return show(`PACK: blocked, cash $${cash.toLocaleString('en-US')} < $${MIN_CASH.toLocaleString('en-US')}`);
     const slots = await bagSlots();
     const names = slots.filter((s) => s.item).map((s) => s.item.name);
-    const step = packStep(names, slots.filter((s) => !s.item).length, cfg);
+    const step = packStep(names, slots.filter((s) => !s.item).length, currentItems());
     if (!step.act) return show('PACK: packed');
     const found = await travelData('searchItem', { method: 'POST', form: { q: step.name } });
     const hit = pickOwned(found.data?.list || [], step.name);
@@ -326,16 +373,19 @@
   }
 
   async function runFlight() {
-    const slot = (await bagSlots()).find((s) => s.item?.name === cfg.hosp);
-    if (!slot) return show(`HOSP: no ${cfg.hosp} in bag`);
+    const { hosp } = currentItems();
+    if (!hosp) return show('HOSP: off');
+    const slot = (await bagSlots()).find((s) => s.item?.name === hosp);
+    if (!slot) return show(`HOSP: no ${hosp} in bag`);
     show(`HOSP: ${(await useItem(slot)).message}`);
   }
 
   async function runAbroad() {
+    const items = currentItems();
     const slots = await bagSlots();
-    const medSlot = slots.find((s) => s.item?.name === cfg.med);
-    const sellSlots = slots.filter((s) => s.item?.name === cfg.sell);
-    const plan = buyPlan(targetStocks(), slots.filter((s) => !s.item).length);
+    const medSlot = items.med && slots.find((s) => s.item?.name === items.med);
+    const sellSlots = items.sell ? slots.filter((s) => s.item?.name === items.sell) : [];
+    const plan = buyPlan(targetStock(items.target), slots.filter((s) => !s.item).length);
     const step = abroadStep({
       hospital: document.body.dataset.layout === 'hospital',
       hasMed: !!medSlot,
@@ -346,7 +396,7 @@
     if (step === 'med') return show(`MED OUT: ${(await useItem(medSlot)).message}`);
     if (step === 'sell') {
       const res = await travelData('sellItem', { method: 'POST', body: { slotID: sellSlots[0].ID, amount: sellSlots.length } });
-      return show(`SELL ${sellSlots.length}x ${cfg.sell}: ${res.message}`);
+      return show(`SELL ${sellSlots.length}x ${items.sell}: ${res.message}`);
     }
     if (step === 'buy') {
       const itemId = plan.li.querySelector("form[id^='item-'][id$='-form']").id.split('-')[1];
@@ -387,49 +437,48 @@
     event.stopPropagation();
   }
 
-  // ---- Settings panel (REQ-002 #2, REQ-002 #5) and agency bar (REQ-003 #3) ----
+  // ---- Settings table (REQ-002) and agency bar (REQ-003 #3) ----
 
+  let shownCountry;
+
+  function settingsTable(country) {
+    const title = document.createElement('div');
+    title.textContent = `Quick Purchase: ${country || 'no destination'}`;
+    const lists = COUNTRY_ITEMS[country];
+    if (!lists) return [title];
+    const options = { hosp: [DISABLE, BLOOD_BAGS], sell: [DISABLE, ...lists.sell], buy: lists.buy };
+    const saved = choices[country] || {};
+    const form = document.createElement('form');
+    for (const [key, text] of FIELDS) {
+      const label = document.createElement('label');
+      label.textContent = text;
+      label.htmlFor = `qp-${key}`;
+      const select = document.createElement('select');
+      select.id = `qp-${key}`;
+      select.name = key;
+      select.append(new Option('', ''), ...options[key].map((o) => new Option(o, o)));
+      select.value = saved[key] || '';
+      form.append(label, select);
+    }
+    form.addEventListener('change', () => saveChoice(country, Object.fromEntries(FIELDS.map(([k]) => [k, form.elements[k].value]))));
+    return [title, form];
+  }
+
+  // REQ-002 #6: rebuilt only when the current country changes.
   function renderSettings() {
     const root = document.querySelector('#travel-root');
-    if (!root || document.querySelector('.qp-settings')) return;
-    const box = document.createElement('div');
-    box.className = 'qp-settings';
-    const title = document.createElement('div');
-    title.textContent = 'Quick Purchase settings';
-    const form = document.createElement('form');
-    for (const key of Object.keys(DEFAULTS)) {
-      const label = document.createElement('label');
-      label.textContent = LABELS[key];
-      label.htmlFor = `qp-${key}`;
-      const input = document.createElement('input');
-      input.id = `qp-${key}`;
-      input.name = key;
-      input.type = 'text';
-      form.append(label, input);
+    if (!root) return;
+    let box = document.querySelector('.qp-settings');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'qp-settings';
+      root.before(box);
+      shownCountry = undefined;
     }
-    const fill = () => { for (const key of Object.keys(DEFAULTS)) form.elements[key].value = cfg[key]; };
-    fill();
-    const save = document.createElement('button');
-    save.type = 'submit';
-    save.className = 'torn-btn';
-    save.textContent = 'Save';
-    const load = document.createElement('button');
-    load.type = 'button';
-    load.className = 'torn-btn';
-    load.textContent = 'Load package';
-    form.append(save, load);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      saveSettings(withDefaults(Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, form.elements[k].value.trim()]))));
-      fill();
-    });
-    load.addEventListener('click', async () => {
-      const names = (await bagSlots()).filter((s) => s.item).map((s) => s.item.name);
-      saveSettings(packageSettings([...new Set(names)], cfg));
-      fill();
-    });
-    box.append(title, form);
-    root.before(box);
+    const country = currentCountry();
+    if (country === shownCountry) return;
+    shownCountry = country;
+    box.replaceChildren(...settingsTable(country));
   }
 
   function renderAgencyBar() {
@@ -454,7 +503,9 @@
     const bar = document.querySelector(BAR);
     if (!bar) return;
     if (alerted) bar.classList.add('qp-green');
-    const { restocked, next } = checkRestock(lastStock, targetStocks());
+    const target = targetStock(currentItems().target);
+    if (!target) return;
+    const { restocked, next } = checkRestock(lastStock, target.stock);
     lastStock = next;
     if (restocked) startAlert();
   }

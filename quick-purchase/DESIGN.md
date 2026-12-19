@@ -30,8 +30,30 @@ Selectors, request formats, and stored keys are in `quick-purchase.md`.
 
 - 存在 torn.com 的 `localStorage`。
   - Tampermonkey 的 `GM_setValue` 需要 `@grant`，會讓腳本改在沙盒執行，讀不到 `window.addRFC`。
-- 存檔時把所有目標商品的 stock 讀數重設，新的目標商品以第一次讀數判斷。
-- `Load package` 把背包道具名稱去重後依序對應入院、出院、賣出道具。
+- 每次選擇時，存下該國三個選單的值。
+  - 存檔時把目標商品的 stock 讀數重設，新的目標商品以第一次讀數判斷。
+- 設定表只在目前國家改變時重建。
+  - 選擇後不重建，選單保持焦點與展開狀態。
+
+## REQ-002 — 各國物品清單
+
+- 清單寫死在腳本的 `COUNTRY_ITEMS`。
+  - 旅行社頁的 `step=travelAgency` 只有國家與航班，沒有各國商品。
+  - 跨站讀 torn-intel 需要 `@grant GM_xmlhttpRequest`，會讓腳本改在沙盒執行。
+- 來源是 torn-intel 的 `/api/foreign-stock/live` 與 `/api/foreign-stock/shops`。
+  - buy 是 `live` 裡該國 `cost > 0` 的物品。
+  - sell 是 `shops.blackMarket` 列出的該國物品。
+  - Torn 的商店增減物品時，要手動更新清單。
+- 鍵是 Torn 的國家名稱，與旅行社的 `fromToValue___` 文字相同，例如 `United Kingdom`、`UAE`。
+
+## REQ-002 — 目前國家
+
+- 旅行社讀 `To:` 下拉選單按鈕內的 `fromToValue___`。
+  - 下拉清單裡的每個國家也有 `fromToValue___`，只有按鈕內的是已選的目的地。
+- 飛行中與海外的國家文字，在 travel bundle 裡都取自伺服器回傳的國家名稱。
+  - 飛行中：`<出發地> to <目的地>.`，取 `to` 後面的國家。
+  - 回程的目的地是 `Torn`，`COUNTRY_ITEMS` 沒有它，因此沒有任何道具。
+  - 海外：`You are in <國家> and have ...`。
 
 ## REQ-003 — 旅行社打包
 
@@ -87,11 +109,13 @@ Selectors, request formats, and stored keys are in `quick-purchase.md`.
   - 旅行社現金不足時擋下觸發：654px 寬時點擊訊息列與按 `q` 都顯示 `PACK: blocked`，沒有送出打包 request。
   - 載入時的提醒：654px 與 1300px 寬的 iframe 各載入一次以上，背包面板都比 `#user-money` 早出現。
     - 同一份 DOM 順序下，`lowCashStep` 在現金出現的那次變動提醒一次。
+  - 旅行社設定表：在 United Kingdom 選擇後 `quickPurchase.countries` 存下該國三個值；目的地切到 Japan 時三個選單為空，切回 United Kingdom 時帶入原本的值。
 - 尚未檢查：
-  - 設定面板與 `Load package`。
+  - 飛行中與海外讀到的國家名稱和 `COUNTRY_ITEMS` 的鍵相同。
+  - 手機版排版的旅行社目的地選擇器。
   - 旅行社點擊訊息列打包。
   - 飛行中點擊訊息列入院。
   - 出院後不重新整理頁面時，`body[data-layout]` 是否變回非住院。
-  - 多個目標商品：任一補貨的提醒、依序購買、數量小於空格數的 `buy`。
+  - 數量小於空格數的 `buy`。
   - 旅行社現金不足：現金回到 $1,000,000 以上時恢復背景。
   - 不重新整理頁面時，`#user-money` 的 `data-money` 是否隨現金即時更新。

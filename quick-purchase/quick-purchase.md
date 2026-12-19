@@ -18,9 +18,10 @@
 - `document-idle` 時執行一次。
 - `MutationObserver` 監看 `document.body`。
   - 選項：`childList`、`subtree`、`characterData`。
-  - 每次變動插入缺少的設定表單與旅行社訊息列。
+  - 每次變動插入缺少的設定表與旅行社訊息列。
+  - 目前國家改變時，重建設定表。
   - 每次變動讀現金，判斷剛進入旅行社時是否提醒，以及是否解除提醒。
-  - 每次變動重新讀每個目標商品的 stock。
+  - 每次變動重新讀目標商品的 stock。
   - 提醒中，每次變動把綠色 class 加回訊息列。
 - `document` 的 `click`，在捕獲階段監聽。
   - 點擊落在訊息列內時，執行一個動作。
@@ -32,13 +33,12 @@
 
 ## 設定
 
-- `localStorage` 鍵 `quickPurchase.settings`，值為 JSON `{ target, sell, hosp, med }`。
-  - `target` 是逗號分隔的字串，例如 `"Xanax, Shark Fin"`。
-  - 缺少的鍵用預設值。
-  - 鍵不存在時，寫入整組預設值。
-- 設定表單 `div.qp-settings` 插在 `#travel-root` 前面，建立時填入目前的設定。
-- `Load package` 按鈕在設定表單內。
-- 表單按鈕使用 Torn 的 `torn-btn` class，跟隨頁面的深色或淺色模式。
+- `localStorage` 鍵 `quickPurchase.countries`，值為 JSON `{ "<國家>": { hosp, sell, buy } }`。
+  - 例如 `{ "United Kingdom": { "hosp": "disable", "sell": "Xanax", "buy": "Heather" } }`。
+  - 空字串表示該選單沒選過。
+- 設定表 `div.qp-settings` 插在 `#travel-root` 前面。
+  - 內含標題 `Quick Purchase: <國家>` 與三個 `select`：`#qp-hosp`、`#qp-sell`、`#qp-buy`。
+  - 目前國家不在 `COUNTRY_ITEMS` 時，只有標題。
 
 ## Request
 
@@ -69,6 +69,9 @@
 | stock | `[class*='cell___']` 中含 `[class*='srOnly___']` 文字 `stock` 的那一格 |
 | 商品 ID | `form#item-<ID>-form` |
 | 背包面板 | `ul[aria-label^='Inventory']` |
+| 旅行社目的地 | `[class*='destDropdownToggler___'] [class*='fromToValue___']` |
+| 飛行中目的地 | 飛行訊息列文字 `<出發地> to <目的地>.` |
+| 海外國家 | 海外訊息列文字 `You are in <國家> and have` |
 | 現金 | `#user-money` 的 `data-money` |
 
 腳本改動的 DOM：

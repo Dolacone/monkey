@@ -6,6 +6,6 @@
 
 ## 行為
 
-1. 飛行中，觸發一次就使用一個入院道具。
+1. 飛行中，self-hosp 是 `Blood Bag A+ & O+` 時，觸發一次就使用一個入院道具。
 2. 飛行中的訊息列指 Flight progress 那一段文字。
    - 原文：`Torn to <國家>. Remaining Flight Time - <時間> Landing at <時間>.`
