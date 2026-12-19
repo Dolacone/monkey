@@ -73,14 +73,21 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## REQ-002 — UK 立即航班
 
-- UK 立即航班取網站候選航班中國家為 `uni`、id 結尾為 `:now` 的航班，有多個時取利潤最高的。
+- UK 立即航班由腳本自己產生，不讀網站候選航班裡的 `uni` `:now` 航班。
+  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法。
+  - 飛行時間取 `FLIGHT_SEC.uni[ticket]`，`ticket` 取第一個釘選航班的票種。
+- 物品從 `/api/foreign-stock/live` 的 UK 全部物品挑，不經網站篩選。
+  - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 飛行分鐘，和網站估算貨架存量的消耗率同一來源。
+  - 飛行中的補貨不計入。
+  - 買的數量 = min(攜帶量, 抵達時庫存)，取 buy earning 總額最高的物品。
+  - 沒有物品可買時，這趟只有 sell earning。
 - 它只加入可飛判斷和面板，不加入 priority 模式交給 `planDay` 的候選。
   - 勾選後依 manual 模式加入網站計畫。
-- 網站的篩選放行的物品，才會成為 UK 立即航班。
+  - 這趟沒有補貨時間，勾選不設 DM，也不建 TickTick task。
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與 UK 立即航班排第一列、UK 立即航班的 `NOW`、UK 立即航班的物品挑選與抵達時庫存、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。

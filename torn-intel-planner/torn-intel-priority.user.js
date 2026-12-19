@@ -63,18 +63,28 @@
   const money = (v) => `$${amount(v)}`;
   const profitText = (t) => `${money(t.profit)} (${amount(perHour(t))}/h)`;
   const leaveText = (c) => (isUkNow(c) ? "NOW" : hm(c.departAt));
-  // bazaar: Torn bazaar price by item id; blackMarket: per country, the Black Market items at that country's shop price.
+  // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now and drain per minute; blackMarket: the Black Market part of shop.
   const marketFrom = (bazaarPrices, live, shops) => {
     const black = new Set(shops.blackMarket ?? []);
     const bazaar = {};
     for (const [id, p] of Object.entries(bazaarPrices.prices ?? {})) if (p?.bazaar > 0) bazaar[id] = p.bazaar;
+    const shop = {};
     const blackMarket = {};
     for (const country of live.countries ?? []) {
-      blackMarket[country.yataCode] = (country.items ?? [])
-        .filter((i) => i.cost > 0 && black.has(`${country.yataCode}:${i.itemId}`))
+      shop[country.yataCode] = (country.items ?? [])
+        .filter((i) => i.cost > 0)
+        .map((i) => ({
+          itemId: i.itemId,
+          itemName: i.itemName,
+          cost: i.cost,
+          quantity: i.quantity ?? 0,
+          drainPerMin: i.currentDrainRatePerMin ?? i.consumptionRatePerMin ?? 0,
+        }));
+      blackMarket[country.yataCode] = shop[country.yataCode]
+        .filter((i) => black.has(`${country.yataCode}:${i.itemId}`))
         .map((i) => ({ itemId: i.itemId, cost: i.cost }));
     }
-    return { bazaar, blackMarket };
+    return { bazaar, shop, blackMarket };
   };
   // The country's Black Market item with the highest overseas-minus-bazaar gain per item above 0, or null.
   const sellPick = (market, country) =>
@@ -93,6 +103,26 @@
     const trip = { ...c, profit: buy(c.units, c.profit) + sell };
     if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
     return trip;
+  };
+  // The UK immediate flight: leaves at departAt and buys the UK item with the highest buy earning among those left on the shelf at arrival.
+  // Stock at arrival = stock now minus drainPerMin over the flight; restocks during the flight are not counted.
+  const ukNowTrip = (market, departAt, flightMs, carry, ticket) => {
+    const best = (market.shop.uni ?? [])
+      .filter((i) => market.bazaar[i.itemId] > 0)
+      .map((i) => ({
+        ...i,
+        units: Math.max(0, Math.min(carry, Math.floor(i.quantity - i.drainPerMin * (flightMs / 60e3)))),
+        each: market.bazaar[i.itemId] - i.cost,
+      }))
+      .filter((i) => i.each > 0 && i.units > 0)
+      .reduce((b, i) => (b === null || i.each * i.units > b.each * b.units ? i : b), null);
+    const units = best?.units ?? 0;
+    const trip = {
+      id: `uni:${best?.itemId ?? 0}:now`, country: "uni", itemId: best?.itemId ?? null, itemName: best?.itemName ?? "", ticket,
+      departAt, buyAt: departAt + flightMs, returnAt: departAt + 2 * flightMs,
+      units, cashRequired: (best?.cost ?? 0) * units, profit: 0, expectedProfit: 0, expectedUnits: units, cycleOffset: 0, intervalMin: null,
+    };
+    return withEarnings(trip, market, carry);
   };
   const statusText = (travel, ticket, now) => {
     if (travel === null) return "";
@@ -126,7 +156,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, marketFrom, sellPick, withEarnings,
+      tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
     };
     return;
   }
@@ -140,6 +170,7 @@
     carryMultiplierAt: () => 1,
     arriveEarlyMin: 0,
     arriveEarlyOverrides: {},
+    departFrom: null,
     view: null,
     armed: { leave: [], restock: [] },
     dmFailed: new Set(),
@@ -192,10 +223,15 @@
   const planWithPriority = (planDay, args) => {
     const pins = loadPins();
     const earn = (c) => withEarnings(c, state.market, state.carry * state.carryMultiplierAt(c.departAt));
-    const candidates = args.candidates.filter((c) => isPinned(pins, c)).map(earn);
+    const candidates = args.candidates.filter((c) => isPinned(pins, c) && !isUkNow(c)).map(earn);
     if (candidates.length === 0) return planDay(args);
-    const ukNow = args.candidates.filter(isUkNow).map(earn).sort((a, b) => b.profit - a.profit)[0] ?? null;
-    const listed = ukNow && !candidates.some((c) => c.id === ukNow.id) ? [...candidates, ukNow] : candidates;
+    const ticket = candidates[0].ticket;
+    const flightSec = FLIGHT_SEC.uni[ticket];
+    const ukNow =
+      state.market && flightSec && state.departFrom !== null
+        ? ukNowTrip(state.market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket)
+        : null;
+    const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
     const busy = [...(args.busy ?? []), ...fixed.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
@@ -231,6 +267,7 @@
     state.carryMultiplierAt = opts.carryMultiplierAt ?? (() => 1);
     state.arriveEarlyMin = opts.arriveEarlyMin ?? 0;
     state.arriveEarlyOverrides = opts.arriveEarlyOverrides ?? {};
+    state.departFrom = Number.isFinite(opts.windowStart) ? Math.max(opts.windowStart, opts.departNotBefore ?? opts.windowStart) : null;
     return build(sources, opts);
   };
 

@@ -2,7 +2,7 @@
 
 ## 情境
 
-> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。
+> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。網站沒排出 UK 立即航班時也要「把NOW弄出來 = best buy + sell」。
 
 ## 行為
 
@@ -49,6 +49,5 @@
 
 ### UK 立即航班
 
-20. 網站有 UK 的立即航班時，面板把它列在第一列。
-    - 不限釘選的物品：物品是網站挑的「現在過去能買到的」，例如 Inkwell。
-    - LEAVE 顯示 `NOW`。
+20. 面板第一列是 UK 現在出發的航班，LEAVE 顯示 `NOW`。
+    - 不限釘選的物品和網站篩選：物品是現在出發、抵達時還買得到的 UK 物品中，buy earning 加 sell earning 最高的一個，例如 Heather。

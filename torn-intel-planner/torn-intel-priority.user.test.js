@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const {
   pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, marketFrom, sellPick, withEarnings,
+  tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -130,7 +130,15 @@ test('tickTickTasks titles the leave task with time and country, the restock tas
 
 // Prices seen on torn-intel: UK and Japan shop prices, Torn bazaar prices.
 const market = {
-  bazaar: { 206: 815000, 205: 1781, 196: 10000, 1246: 11000 },
+  bazaar: { 206: 815000, 205: 1781, 196: 10000, 1246: 11000, 267: 35000, 268: 31300, 221: 12500 },
+  shop: {
+    uni: [
+      { itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 0, drainPerMin: 76.7 },
+      { itemId: 267, itemName: 'Heather', cost: 5000, quantity: 7653, drainPerMin: 24.8 },
+      { itemId: 1246, itemName: 'Inkwell', cost: 380, quantity: 82, drainPerMin: 0.53 },
+      { itemId: 221, itemName: 'Stick Grenade', cost: 8000, quantity: 44, drainPerMin: 0.13 },
+    ],
+  },
   blackMarket: {
     uni: [{ itemId: 206, cost: 858986 }, { itemId: 196, cost: 10396 }],
     jap: [{ itemId: 206, cost: 700302 }, { itemId: 205, cost: 5550 }],
@@ -195,11 +203,22 @@ test('sellPick takes the Black Market item paying most above bazaar, or none', (
 test('marketFrom keeps bazaar prices and the Black Market shop prices per country', () => {
   const m = marketFrom(
     { prices: { 206: { market: 830504, bazaar: 815000 }, 384: { market: 73265, bazaar: null } } },
-    { countries: [{ yataCode: 'uni', items: [{ itemId: 206, cost: 858986 }, { itemId: 266, cost: 200 }] }] },
+    {
+      countries: [
+        {
+          yataCode: 'uni',
+          items: [
+            { itemId: 206, itemName: 'Xanax', cost: 858986, quantity: 3819, currentDrainRatePerMin: 2.1, consumptionRatePerMin: 3.4 },
+            { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 0, currentDrainRatePerMin: null, consumptionRatePerMin: 58.8 },
+          ],
+        },
+      ],
+    },
     { blackMarket: ['uni:206', 'jap:206'] },
   );
   assert.deepEqual(m.bazaar, { 206: 815000 });
   assert.deepEqual(m.blackMarket, { uni: [{ itemId: 206, cost: 858986 }] });
+  assert.deepEqual(m.shop.uni.map((i) => [i.itemName, i.quantity, i.drainPerMin]), [['Xanax', 3819, 2.1], ['Nessie Plushie', 0, 58.8]]);
 });
 
 // REQ-002: the UK immediate flight is the first row; other immediate flights stay in LEAVE order.
@@ -218,4 +237,41 @@ test('leaveText shows NOW for the UK immediate flight and the clock time otherwi
   assert.equal(leaveText({ id: 'uni:1246:now', country: 'uni', departAt: at(11, 59) }), 'NOW');
   assert.equal(leaveText({ id: 'jap:1333:now', country: 'jap', departAt: at(11, 59) }), '11:59');
   assert.equal(leaveText({ id: 'uni:1246:1', country: 'uni', departAt: at(18, 13) }), '18:13');
+});
+
+// REQ-002 #20: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.
+test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
+  const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt');
+  assert.equal(t.id, 'uni:267:now');
+  assert.equal(t.itemName, 'Heather');
+  assert.equal(t.units, 28);
+  assert.equal(t.profit, (35000 - 5000) * 28 + (858986 - 815000) * 28);
+  assert.equal([t.departAt, t.buyAt, t.returnAt].map((ms) => new Date(ms).toTimeString().slice(0, 5)).join(' '), '12:34 13:50 15:06');
+  assert.equal(leaveText(t), 'NOW');
+});
+
+// REQ-002 #20: only items still on the shelf at arrival count; Heather in stock now but drained within the 76-minute flight loses to Inkwell.
+test('ukNowTrip skips an item that sells out before arrival and buys only what is left', () => {
+  const drained = {
+    ...market,
+    shop: {
+      uni: [
+        { itemId: 267, itemName: 'Heather', cost: 5000, quantity: 1500, drainPerMin: 41.5 },
+        { itemId: 1246, itemName: 'Inkwell', cost: 380, quantity: 40, drainPerMin: 0.5 },
+      ],
+    },
+  };
+  const t = ukNowTrip(drained, at(12, 0), 4560e3, 28, 'wlt');
+  assert.equal(t.itemName, 'Inkwell');
+  assert.equal(t.units, 2);
+  assert.equal(t.profit, (11000 - 380) * 2 + (858986 - 815000) * 28);
+});
+
+// REQ-002 #20: with nothing left to buy at arrival, the NOW row still exists and carries Xanax out.
+test('ukNowTrip keeps the NOW row with the sell earning only when nothing is left to buy', () => {
+  const empty = { ...market, shop: { uni: [{ itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 0, drainPerMin: 76.7 }] } };
+  const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt');
+  assert.equal(t.units, 0);
+  assert.equal(t.profit, (858986 - 815000) * 28);
+  assert.equal(leaveText(t), 'NOW');
 });

@@ -22,8 +22,9 @@ Run with `node --test` in this folder.
   - 目的地沒有賺錢的 Black Market 物品時，只有 buy earning。
   - 網站原本的利潤被取代。
   - 買的物品沒有 bazaar 價時沿用網站的 buy 利潤，價格還沒讀到時航班不變。
+- `ukNowTrip`（REQ-002 條件 20）：網站沒有 UK 立即航班也產生 NOW 列；挑抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
-- `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。
+- `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存和每分鐘消耗量，消耗量優先取 `currentDrainRatePerMin`。
 - `isProfitable`（REQ-002 條件 9）：該趟利潤大於 0 才列出，利潤為 0 或負數的航班不列。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。
