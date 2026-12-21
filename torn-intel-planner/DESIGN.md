@@ -63,6 +63,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 價格每 120 秒更新，更新後重算面板，網站計畫在網站下一次排程時跟上。
 - 價格讀到之前，候選航班沿用網站的利潤。
 - 買的物品沒有 bazaar 價時，buy earning 沿用網站的利潤。
+- footer 的 Xanax 價是 item 206 的 bazaar 價，和利潤計算同一來源；價格讀到之前，footer 只顯示趟數和總利潤。
 
 ## REQ-009 — 排程用的利潤
 
@@ -97,7 +98,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。

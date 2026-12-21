@@ -29,6 +29,7 @@ Run with `node --test` in this folder.
   - 晚出發時，庫存消耗從現在算到抵達：Heather 撐得過 76 分鐘的飛行，撐不過等 2 小時 16 分鐘再飛，改挑 Inkwell。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
 - `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存和每分鐘消耗量，消耗量優先取 `currentDrainRatePerMin`。
+- `footerText`（REQ-009 條件 4）：總利潤後面加上 Xanax 的 bazaar 價，例如 `1 selected · +$2.5m (with Xanax $825,000)`；只有其他物品的 bazaar 價或價格還沒讀到時，不加括號。
 - `isProfitable`（REQ-002 條件 9）：該趟利潤大於 0 才列出，利潤為 0 或負數的航班不列。
 - `belowNow`（REQ-002 條件 21）：每小時利潤低於第一列才算低於 NOW；相同時不算，沒有第一列時都不算。
 - `shownRows`（REQ-002 條件 9、13、21、22）：隱藏開啟時，846k/h 的 NOW 旁邊 JPN 839k/h 和 HAW 不列出，NOW 和同為 846k/h 的 UK 航班列出；已勾選的 HAW 照樣列出；隱藏關閉時列出範圍內所有賺錢的航班。

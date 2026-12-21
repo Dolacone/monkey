@@ -19,7 +19,7 @@
 
 ### API 按鈕
 
-5. header 的模式文字與收合按鈕之間有 API 按鈕。
+5. header 的狀態文字與收合按鈕之間有 API 按鈕。
 6. 按 API 時，面板顯示 TickTick API key 輸入框和 Save 按鈕。
 7. 按 Save 時，API key 存進 Tampermonkey storage，輸入框收起。
    - 腳本更新版本後，API key 保留。

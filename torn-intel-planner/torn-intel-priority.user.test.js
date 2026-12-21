@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -55,6 +55,14 @@ test('profitText shows the trip profit with the per-hour profit in brackets', ()
 test('money writes thousands as k and millions as m', () => {
   assert.equal(money(631e3), '$631k');
   assert.equal(money(4.6e6), '$4.6m');
+});
+
+// REQ-009 #4: the footer names the Xanax bazaar price the profits use, in full dollars; other items' prices are not shown.
+test('footerText adds the Xanax bazaar price after the total profit', () => {
+  const prices = (p) => marketFrom({ prices: p }, { countries: [] }, { blackMarket: [] });
+  assert.equal(footerText(1, 2.5e6, prices({ 206: { bazaar: 825000 }, 267: { bazaar: 31000 } })), '1 selected · +$2.5m (with Xanax $825,000)');
+  assert.equal(footerText(2, 2.5e6, prices({ 267: { bazaar: 31000 } })), '2 selected · +$2.5m');
+  assert.equal(footerText(0, 0, null), '0 selected · +$0k');
 });
 
 // REQ-002 #5: DEST is the country abbreviation only.

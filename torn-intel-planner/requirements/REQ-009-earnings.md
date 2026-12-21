@@ -2,7 +2,7 @@
 
 ## 情境
 
-> 航班利潤跟著網站的價格設定，而且只算從國外買回來的收益，看不到「UK 賣 xanax 也很賺」這種帶出去賣的收益。使用者要「物品價格固定採用 bazaar price & overseas price」：buy earning = bazaar price - overseas price，sell earning = overseas - bazaar。「每個行程都改用 buy and sell」，UK 的現在出發是「現在過去能買到的 + Xanax sell price」。每趟帶出去賣的物品，自動挑該國 sell earning 最高的 Black Market 物品。
+> 航班利潤跟著網站的價格設定，而且只算從國外買回來的收益，看不到「UK 賣 xanax 也很賺」這種帶出去賣的收益。使用者要「物品價格固定採用 bazaar price & overseas price」：buy earning = bazaar price - overseas price，sell earning = overseas - bazaar。「每個行程都改用 buy and sell」，UK 的現在出發是「現在過去能買到的 + Xanax sell price」。每趟帶出去賣的物品，自動挑該國 sell earning 最高的 Black Market 物品。footer 看不到利潤用的是哪個 Xanax 價格：使用者要在總利潤旁顯示「xanax current price (the price you used for calculation)」，例如 `1 selected +$2.5m (with Xanax $825,000)`。
 
 ## 行為
 
@@ -15,3 +15,5 @@
    - 例如 UK 的 Black Market 物品中 Xanax 最高：國外價 $858,986、bazaar 價 $815,000、攜帶量 28 時，sell earning 是 $1,231,608。
    - 立即航班和等補貨的航班都加。
    - 目的地沒有國外價高於 bazaar 價的 Black Market 物品時，這趟不帶物品出去，sell earning 是 0。
+4. footer 的總利潤後面顯示利潤計算用的 Xanax bazaar 價。
+   - 例如 `1 selected · +$2.5m (with Xanax $825,000)`。

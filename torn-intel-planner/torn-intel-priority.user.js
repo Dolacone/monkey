@@ -26,6 +26,7 @@
   const TICKTICK_KEY = "tickTickApiKey";
   const TASKS_KEY = "tiPriorityTickTickTasks";
   const DM_KINDS = ["leave", "restock"];
+  const XANAX_ID = 206;
   const COUNTRY_ABBR = { mex: "MEX", cay: "CAY", can: "CAN", haw: "HAW", uni: "UK", arg: "ARG", swi: "SWI", jap: "JPN", chi: "CHN", uae: "UAE", sou: "SA" };
   const COUNTRY_NAME = {
     mex: "Mexico", cay: "Cayman Islands", can: "Canada", haw: "Hawaii", uni: "United Kingdom", arg: "Argentina",
@@ -77,6 +78,10 @@
   const amount = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : `${Math.round(v / 1e3)}k`);
   const money = (v) => `$${amount(v)}`;
   const profitText = (t) => `${money(t.profit)} (${amount(perHour(t))}/h)`;
+  const footerText = (count, total, market) => {
+    const xanax = market?.bazaar[XANAX_ID];
+    return `${count} selected · +${money(total)}${xanax ? ` (with Xanax $${xanax.toLocaleString("en-US")})` : ""}`;
+  };
   // The first row shows NOW when it leaves at the plan's window start.
   const leaveText = (c, windowStart) => (isUkNow(c) && c.departAt <= windowStart ? "NOW" : hm(c.departAt));
   // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now and drain per minute; blackMarket: the Black Market part of shop.
@@ -172,7 +177,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -650,13 +655,11 @@
   };
 
   const panelHtml = (view) => {
-    const manual = loadSelection().manual;
     const listed = view.chosen.filter((t) => inPeriod(t, view));
     const total = listed.reduce((sum, t) => sum + t.profit, 0);
     return `<div class="panel${state.collapsed ? " collapsed" : ""}">
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
-        <span class="mode">${manual ? "manual" : "priority"}</span>
         <button data-act="api">API</button>
         <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
@@ -664,7 +667,7 @@
       ${state.keyOpen ? `<div class="key"><input type="password" data-act="key" placeholder="TickTick API key"><button data-act="save">Save</button></div>` : ""}
       <div class="body"><section>${listHtml(view)}</section></div>
       <footer>
-        <div>${listed.length} selected · +${money(total)}</div>
+        <div>${footerText(listed.length, total, state.market)}</div>
         <div class="hint">DM = Discord leave DM ${state.leadMinutes}m before leave + restock DM</div>
         ${state.message ? `<div class="msg">${state.message}</div>` : ""}
       </footer>
