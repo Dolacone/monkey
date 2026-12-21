@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -211,12 +211,19 @@ test('xanaxPriceFrom reads the typed price and clears on empty input', () => {
   assert.equal(xanaxPriceFrom('  '), null);
 });
 
-// REQ-008 #5: the API button hides only when a key is saved and the last TickTick task creation succeeded.
-test('showApiButton hides the button only after the last task creation succeeded', () => {
-  assert.equal(showApiButton(true, true), false);
-  assert.equal(showApiButton(true, false), true);
-  assert.equal(showApiButton(true, null), true);
-  assert.equal(showApiButton(false, true), true);
+// REQ-008 #5: with a key saved, only a wrong-key failure shows the API button; with no key, it shows so a key can be entered.
+test('showApiButton shows the button only for a wrong key or no key', () => {
+  assert.equal(showApiButton(true, true), true);
+  assert.equal(showApiButton(true, false), false);
+  assert.equal(showApiButton(false, false), true);
+});
+
+// REQ-008 #5: TickTick's 401 invalid_token marks the key wrong, a success clears it, a 5xx keeps what was there.
+test('keyBadAfter records a wrong key only on 401', () => {
+  assert.equal(keyBadAfter(401, false), true);
+  assert.equal(keyBadAfter(200, true), false);
+  assert.equal(keyBadAfter(500, false), false);
+  assert.equal(keyBadAfter(503, true), true);
 });
 
 test('withEarnings keeps the site buy profit for an item without a bazaar price, and the trip as is before prices load', () => {

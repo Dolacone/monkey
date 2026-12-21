@@ -84,7 +84,7 @@
   - slot 格式與比對方式同 `tiPrioritySelection`。
   - 補貨時間已過 6 小時以上的紀錄在寫入時移除。
 - Tampermonkey storage 的 `tickTickApiKey`：TickTick API key。
-- Tampermonkey storage 的 `tickTickOk`：最近一次建 TickTick task 是否全部成功。
+- Tampermonkey storage 的 `tickTickKeyBad`：最近一次 TickTick 請求是否因 API key 錯誤失敗。
 - Tampermonkey storage 的 `xanaxFixedPrice`：Xanax 固定價，沒設定時是 `null`。
 - `window.__tiPriority`：腳本狀態，含 `patched`。
 - 腳本只讀、不寫網站的 `localStorage` `uipref_dp_favorites`：`[{ code, itemId, itemName }]`。

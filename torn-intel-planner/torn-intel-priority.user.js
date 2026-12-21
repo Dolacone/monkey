@@ -24,7 +24,7 @@
   const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", "/api/foreign-stock/live", "/api/foreign-stock/shops"];
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
   const TICKTICK_KEY = "tickTickApiKey";
-  const TICKTICK_OK_KEY = "tickTickOk";
+  const TICKTICK_BAD_KEY = "tickTickKeyBad";
   const XANAX_PRICE_KEY = "xanaxFixedPrice";
   const TASKS_KEY = "tiPriorityTickTickTasks";
   const DM_KINDS = ["leave", "restock"];
@@ -86,7 +86,9 @@
     const price = Math.round(Number(String(text).replace(/[$,\s]/g, "")));
     return text.trim() && price > 0 ? price : null;
   };
-  const showApiButton = (hasKey, lastTasksOk) => !hasKey || lastTasksOk !== true;
+  const showApiButton = (hasKey, keyBad) => !hasKey || keyBad === true;
+  // 401 marks the API key as wrong, a 2xx clears it, any other status keeps the last record.
+  const keyBadAfter = (status, before) => (status === 401 ? true : status >= 200 && status < 300 ? false : before);
   const footerText = (count, total, market) => {
     const xanax = market?.bazaar[XANAX_ID];
     return `${count} selected · +${money(total)}${xanax ? ` (with Xanax $${xanax.toLocaleString("en-US")})` : ""}`;
@@ -186,7 +188,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -371,17 +373,19 @@
     } catch {}
   };
 
-  const tickTick = (path, init) =>
-    fetch(`${TICKTICK_URL}${path}`, {
+  const tickTick = async (path, init) => {
+    const res = await fetch(`${TICKTICK_URL}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${GM_getValue(TICKTICK_KEY, "")}`, "Content-Type": "application/json" },
     });
+    GM_setValue(TICKTICK_BAD_KEY, keyBadAfter(res.status, GM_getValue(TICKTICK_BAD_KEY, false)));
+    return res;
+  };
 
   const addTripTasks = async (trip) => {
     if (!GM_getValue(TICKTICK_KEY, "")) return;
     const tasks = [];
-    const bodies = tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone);
-    for (const body of bodies) {
+    for (const body of tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone)) {
       try {
         const res = await tickTick("/task", { method: "POST", body: JSON.stringify(body) });
         if (res.ok) {
@@ -390,7 +394,6 @@
         }
       } catch {}
     }
-    GM_setValue(TICKTICK_OK_KEY, tasks.length === bodies.length);
     if (tasks.length) saveTaskRecords([...loadTaskRecords(), { ...slotOf(trip), tasks }]);
   };
 
@@ -408,6 +411,7 @@
 
   const saveApiKey = () => {
     GM_setValue(TICKTICK_KEY, root.querySelector('[data-act="key"]').value.trim());
+    GM_setValue(TICKTICK_BAD_KEY, false);
     state.keyOpen = false;
     render();
   };
@@ -682,7 +686,7 @@
     return `<div class="panel${state.collapsed ? " collapsed" : ""}">
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
-        ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), GM_getValue(TICKTICK_OK_KEY, null)) ? `<button data-act="api">API</button>` : ""}
+        ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), GM_getValue(TICKTICK_BAD_KEY, false)) ? `<button data-act="api">API</button>` : ""}
         <button data-act="xanax">Xanax</button>
         <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>

@@ -54,9 +54,9 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - task id 依 slot 存在 `localStorage`，取消勾選時用同一套比對找回這趟的 task。
 - TickTick 請求失敗不影響勾選結果和 DM。
 - 面板每次重繪會重建 HTML，重繪時保留 API key 和 Xanax 固定價輸入框已輸入的內容和焦點。
-- API 按鈕依最近一次建 task 的結果顯示，結果存在 Tampermonkey storage，重新整理後沿用。
-  - 一趟的 leave task 和 restock task 都建立成功才算成功。
-  - 刪除 task 的結果不影響 API 按鈕。
+- 每個 TickTick 回應都更新 API key 錯誤紀錄：401 記為錯誤，2xx 清除，其他狀態和連線失敗不改變紀錄。
+  - 錯誤 token 實測回 401 `invalid_token`。
+  - 紀錄存在 Tampermonkey storage，重新整理後沿用；按 Save 存 key 時清除。
 
 ## REQ-009 — 價格來源
 
