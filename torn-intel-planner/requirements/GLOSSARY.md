@@ -8,6 +8,7 @@
 | 立即航班 | 買國外目前庫存、不等補貨的航班，沒有補貨時間 |
 | bazaar 價 | torn-intel 提供的 Torn bazaar 價格 |
 | 國外價 | 國外商店的售價 |
+| Xanax 固定價 | 使用者在面板設定的 Xanax 價格，設定後取代 Xanax 的 bazaar 價 |
 | buy earning | 在國外買、帶回 Torn 賣的收益 |
 | sell earning | 從 Torn 帶出去、賣給國外商店的收益 |
 | Black Market 物品 | 國外商店以國外價全價收購的物品，例如 UK 的 Xanax |

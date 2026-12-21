@@ -24,6 +24,8 @@
   const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", "/api/foreign-stock/live", "/api/foreign-stock/shops"];
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
   const TICKTICK_KEY = "tickTickApiKey";
+  const TICKTICK_OK_KEY = "tickTickOk";
+  const XANAX_PRICE_KEY = "xanaxFixedPrice";
   const TASKS_KEY = "tiPriorityTickTickTasks";
   const DM_KINDS = ["leave", "restock"];
   const XANAX_ID = 206;
@@ -78,6 +80,13 @@
   const amount = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1)}m` : `${Math.round(v / 1e3)}k`);
   const money = (v) => `$${amount(v)}`;
   const profitText = (t) => `${money(t.profit)} (${amount(perHour(t))}/h)`;
+  // A saved fixed price replaces the Xanax bazaar price in every calculation.
+  const withXanaxPrice = (market, price) => (market && price > 0 ? { ...market, bazaar: { ...market.bazaar, [XANAX_ID]: price } } : market);
+  const xanaxPriceFrom = (text) => {
+    const price = Math.round(Number(String(text).replace(/[$,\s]/g, "")));
+    return text.trim() && price > 0 ? price : null;
+  };
+  const showApiButton = (hasKey, lastTasksOk) => !hasKey || lastTasksOk !== true;
   const footerText = (count, total, market) => {
     const xanax = market?.bazaar[XANAX_ID];
     return `${count} selected · +${money(total)}${xanax ? ` (with Xanax $${xanax.toLocaleString("en-US")})` : ""}`;
@@ -177,7 +186,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -207,6 +216,8 @@
     busy: false,
     collapsed: false,
     keyOpen: false,
+    xanaxOpen: false,
+    xanaxPrice: GM_getValue(XANAX_PRICE_KEY, null),
     hideBelowNow: true,
   });
 
@@ -246,14 +257,15 @@
 
   const planWithPriority = (planDay, args) => {
     const pins = loadPins();
-    const earn = (c) => withEarnings(c, state.market, state.carry * state.carryMultiplierAt(c.departAt));
+    const market = withXanaxPrice(state.market, state.xanaxPrice);
+    const earn = (c) => withEarnings(c, market, state.carry * state.carryMultiplierAt(c.departAt));
     const candidates = args.candidates.filter((c) => isPinned(pins, c) && !isUkNow(c)).map(earn);
     if (candidates.length === 0) return planDay(args);
     const ticket = candidates[0].ticket;
     const flightSec = FLIGHT_SEC.uni[ticket];
     const ukNow =
-      state.market && flightSec && state.departFrom !== null
-        ? ukNowTrip(state.market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket, Date.now())
+      market && flightSec && state.departFrom !== null
+        ? ukNowTrip(market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket, Date.now())
         : null;
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
@@ -368,7 +380,8 @@
   const addTripTasks = async (trip) => {
     if (!GM_getValue(TICKTICK_KEY, "")) return;
     const tasks = [];
-    for (const body of tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone)) {
+    const bodies = tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    for (const body of bodies) {
       try {
         const res = await tickTick("/task", { method: "POST", body: JSON.stringify(body) });
         if (res.ok) {
@@ -377,6 +390,7 @@
         }
       } catch {}
     }
+    GM_setValue(TICKTICK_OK_KEY, tasks.length === bodies.length);
     if (tasks.length) saveTaskRecords([...loadTaskRecords(), { ...slotOf(trip), tasks }]);
   };
 
@@ -395,6 +409,14 @@
   const saveApiKey = () => {
     GM_setValue(TICKTICK_KEY, root.querySelector('[data-act="key"]').value.trim());
     state.keyOpen = false;
+    render();
+  };
+
+  const saveXanaxPrice = () => {
+    state.xanaxPrice = xanaxPriceFrom(root.querySelector('[data-act="xanax-price"]').value);
+    GM_setValue(XANAX_PRICE_KEY, state.xanaxPrice);
+    state.xanaxOpen = false;
+    state.replan?.();
     render();
   };
 
@@ -660,14 +682,16 @@
     return `<div class="panel${state.collapsed ? " collapsed" : ""}">
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
-        <button data-act="api">API</button>
+        ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), GM_getValue(TICKTICK_OK_KEY, null)) ? `<button data-act="api">API</button>` : ""}
+        <button data-act="xanax">Xanax</button>
         <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
       </header>
       ${state.keyOpen ? `<div class="key"><input type="password" data-act="key" placeholder="TickTick API key"><button data-act="save">Save</button></div>` : ""}
+      ${state.xanaxOpen ? `<div class="key"><input type="text" data-act="xanax-price" placeholder="Xanax fixed price, empty for bazaar"><button data-act="save-xanax">Save</button></div>` : ""}
       <div class="body"><section>${listHtml(view)}</section></div>
       <footer>
-        <div>${footerText(listed.length, total, state.market)}</div>
+        <div>${footerText(listed.length, total, withXanaxPrice(state.market, state.xanaxPrice))}</div>
         <div class="hint">DM = Discord leave DM ${state.leadMinutes}m before leave + restock DM</div>
         ${state.message ? `<div class="msg">${state.message}</div>` : ""}
       </footer>
@@ -690,6 +714,11 @@
         render();
       }
       if (el.dataset.act === "save") saveApiKey();
+      if (el.dataset.act === "xanax") {
+        state.xanaxOpen = true;
+        render();
+      }
+      if (el.dataset.act === "save-xanax") saveXanaxPrice();
       if (el.dataset.act === "now") {
         state.hideBelowNow = !state.hideBelowNow;
         render();
@@ -711,13 +740,13 @@
     if (!host) mount();
     host.style.display = "";
     const scroll = root.querySelector(".body")?.scrollTop ?? 0;
-    const typed = root.querySelector('[data-act="key"]');
-    const draft = typed && { value: typed.value, focused: root.activeElement === typed };
+    const drafts = [...root.querySelectorAll(".key input")].map((el) => ({ act: el.dataset.act, value: el.value, focused: root.activeElement === el }));
     root.innerHTML = `<style>${CSS}</style>${panelHtml(state.view)}`;
     const body = root.querySelector(".body");
     if (body) body.scrollTop = scroll;
-    const input = root.querySelector('[data-act="key"]');
-    if (input && draft) {
+    for (const draft of drafts) {
+      const input = root.querySelector(`[data-act="${draft.act}"]`);
+      if (!input) continue;
       input.value = draft.value;
       if (draft.focused) input.focus();
     }

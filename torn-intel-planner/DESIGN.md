@@ -53,7 +53,10 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - DELETE 用的 `projectId` 取自建立時的回應。
 - task id 依 slot 存在 `localStorage`，取消勾選時用同一套比對找回這趟的 task。
 - TickTick 請求失敗不影響勾選結果和 DM。
-- 面板每次重繪會重建 HTML，重繪時保留 API key 輸入框已輸入的內容和焦點。
+- 面板每次重繪會重建 HTML，重繪時保留 API key 和 Xanax 固定價輸入框已輸入的內容和焦點。
+- API 按鈕依最近一次建 task 的結果顯示，結果存在 Tampermonkey storage，重新整理後沿用。
+  - 一趟的 leave task 和 restock task 都建立成功才算成功。
+  - 刪除 task 的結果不影響 API 按鈕。
 
 ## REQ-009 — 價格來源
 
@@ -64,6 +67,9 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 價格讀到之前，候選航班沿用網站的利潤。
 - 買的物品沒有 bazaar 價時，buy earning 沿用網站的利潤。
 - footer 的 Xanax 價是 item 206 的 bazaar 價，和利潤計算同一來源；價格讀到之前，footer 只顯示趟數和總利潤。
+- Xanax 固定價存在 Tampermonkey storage；排程和 footer 使用的價格表把 item 206 的 bazaar 價換成固定價，buy earning、sell earning、Black Market 物品的挑選和第一列的物品挑選都跟著換。
+  - 按 Save 後立即重算面板，網站計畫在網站下一次排程時跟上。
+  - 輸入框接受 `810000`、`$810,000`；空白或不是正數時清除固定價。
 
 ## REQ-009 — 排程用的利潤
 
@@ -98,7 +104,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -190,6 +190,33 @@ test('withEarnings replaces the site profit with the bazaar-based profit', () =>
   const t = withEarnings(flight('arg', 1246, 380, 28, { profit: 999, expectedProfit: 999 }), market, 28);
   assert.equal(t.profit, (11000 - 380) * 28);
   assert.equal(t.expectedProfit, (11000 - 380) * 28);
+});
+
+// REQ-009 #5: a fixed Xanax price replaces the bazaar price on the buy side, the sell side and the footer; without one, bazaar stays.
+test('withXanaxPrice makes every calculation use the fixed Xanax price', () => {
+  const fixed = withXanaxPrice(market, 810000);
+  assert.equal(withEarnings(flight('jap', 206, 700302, 28), fixed, 28).profit, 3071544 + (5550 - 1781) * 28);
+  assert.equal(withEarnings(flight('uni', 1246, 380, 28), fixed, 28).profit, (11000 - 380) * 28 + 1371608);
+  assert.equal(footerText(1, 2.5e6, fixed), '1 selected · +$2.5m (with Xanax $810,000)');
+  assert.equal(market.bazaar[206], 815000);
+  assert.equal(withXanaxPrice(market, null), market);
+  assert.equal(withXanaxPrice(null, 810000), null);
+});
+
+// REQ-009 #5: the typed price is saved as a number; an empty input clears the fixed price.
+test('xanaxPriceFrom reads the typed price and clears on empty input', () => {
+  assert.equal(xanaxPriceFrom('810000'), 810000);
+  assert.equal(xanaxPriceFrom('$810,000'), 810000);
+  assert.equal(xanaxPriceFrom(''), null);
+  assert.equal(xanaxPriceFrom('  '), null);
+});
+
+// REQ-008 #5: the API button hides only when a key is saved and the last TickTick task creation succeeded.
+test('showApiButton hides the button only after the last task creation succeeded', () => {
+  assert.equal(showApiButton(true, true), false);
+  assert.equal(showApiButton(true, false), true);
+  assert.equal(showApiButton(true, null), true);
+  assert.equal(showApiButton(false, true), true);
 });
 
 test('withEarnings keeps the site buy profit for an item without a bazaar price, and the trip as is before prices load', () => {
