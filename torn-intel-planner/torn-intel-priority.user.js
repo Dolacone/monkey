@@ -7,6 +7,7 @@
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
+// @grant        GM_deleteValue
 // @grant        unsafeWindow
 // ==/UserScript==
 
@@ -15,7 +16,6 @@
   const PLAN_MODULE = 249186; // "X" planDay(args), "T" buildCandidates(sources, opts), "p" checkTrips(trips, args, busy)
   const PREF_MODULE = 396814; // "p" usePref(key, fallback, validate) -> { value, setValue }
 
-  const SELECTION_KEY = "tiPrioritySelection";
   const ADDED_PREF = "dp_added_trips";
   const PINS_KEY = "uipref_dp_favorites";
   const KEPT_FREE_KEY = "uipref_dp_dial_kept_free";
@@ -26,10 +26,13 @@
   const CHECKPOINTS_URL = "/api/travel/checkpoints";
   const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", "/api/foreign-stock/live", "/api/foreign-stock/shops"];
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
+  const TICKTICK_INBOX_PATH = "/project/inbox/data";
   const TICKTICK_KEY = "tickTickApiKey";
-  const TICKTICK_BAD_KEY = "tickTickKeyBad";
   const XANAX_PRICE_KEY = "xanaxFixedPrice";
-  const TASKS_KEY = "tiPriorityTickTickTasks";
+  // Values earlier versions kept in this browser.
+  const LEGACY_LOCAL_KEYS = ["tiPrioritySelection", "tiPriorityTickTickTasks"];
+  const LEGACY_GM_KEYS = ["tickTickKeyBad"];
+  const TASK_TAG = "tiPriority";
   const DM_KINDS = ["leave", "restock"];
   const XANAX_ID = 206;
   const COUNTRY_ABBR = { mex: "MEX", cay: "CAY", can: "CAN", haw: "HAW", uni: "UK", arg: "ARG", swi: "SWI", jap: "JPN", chi: "CHN", uae: "UAE", sou: "SA" };
@@ -82,23 +85,25 @@
   // The first row leaves at the earliest departure, or at the Xanax time when it falls from LEAVE up to, but not including, BACK.
   const ukDepartAt = (departFrom, xanaxAt, flightMs) =>
     xanaxAt !== null && departFrom <= xanaxAt && xanaxAt < departFrom + 2 * flightMs ? xanaxAt : departFrom;
-  // A flight that buys at or after its restock time is checked on the site plan; an immediate flight is checked in the browser.
-  const onSitePlan = (c) => Number.isFinite(c.restockAt) && c.buyAt >= c.restockAt;
+  // A first-row check holds for that flight only: until the checked flight would be back in Torn.
+  const firstRowChecked = (checked, c) => checked !== null && isUkNow(c) && c.departAt < checked.returnAt;
   // Busy windows the site checks flights against, without the Dial's kept-free windows.
   const withoutKeptFree = (busy, keptFree) =>
     busy.filter((b) => !keptFree.some((k) => k.startAt === b.startAt && k.endAt === b.endAt));
-  // Listed rows: profitable and in period, the first row in any period.
+  // Listed rows: flights in the site plan always; others profitable and in period, the first row in any period.
   // With hideBelowNow, rows earning less per hour than the first row drop out unless checked.
   // Rows with the Xanax time between LEAVE and BUY drop out unless checked or first.
   const shownRows = (view, hideBelowNow, xanaxAt) => {
     const now = view.feasible.find(isUkNow) ?? null;
     const checked = (c) => view.chosen.some((t) => t.id === c.id);
+    const inPlan = (c) => (view.fixed ?? []).some((t) => t.id === c.id);
     return view.feasible.filter(
       (c) =>
-        isProfitable(c) &&
-        (c === now || inPeriod(c, view)) &&
-        !(hideBelowNow && belowNow(c, now) && !checked(c)) &&
-        !(xanaxBeforeBuy(c, xanaxAt) && c !== now && !checked(c)),
+        inPlan(c) ||
+        (isProfitable(c) &&
+          (c === now || inPeriod(c, view)) &&
+          !(hideBelowNow && belowNow(c, now) && !checked(c)) &&
+          !(xanaxBeforeBuy(c, xanaxAt) && c !== now && !checked(c))),
     );
   };
   const destOf = (country) => COUNTRY_ABBR[country] ?? country.toUpperCase();
@@ -121,7 +126,9 @@
   };
   // The first row shows NOW when it leaves at the plan's window start.
   const leaveText = (c, windowStart) => (isUkNow(c) && c.departAt <= windowStart ? "NOW" : hm(c.departAt));
-  // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now and drain per minute; blackMarket: the Black Market part of shop.
+  // The first row with nothing to buy at landing shows N/A.
+  const buyText = (c) => (isUkNow(c) && !(c.units > 0) ? "N/A" : hm(c.buyAt));
+  // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now, drain per minute and restock time; blackMarket: the Black Market part of shop.
   const marketFrom = (bazaarPrices, live, shops) => {
     const black = new Set(shops.blackMarket ?? []);
     const bazaar = {};
@@ -137,6 +144,7 @@
           cost: i.cost,
           quantity: i.quantity ?? 0,
           drainPerMin: i.currentDrainRatePerMin ?? i.consumptionRatePerMin ?? 0,
+          restockAt: Date.parse(i.restockAt ?? "") || null,
         }));
       blackMarket[country.yataCode] = shop[country.yataCode]
         .filter((i) => black.has(`${country.yataCode}:${i.itemId}`))
@@ -180,6 +188,7 @@
       id: `uni:${best?.itemId ?? 0}:now`, country: "uni", itemId: best?.itemId ?? null, itemName: best?.itemName ?? "", ticket,
       departAt, buyAt: departAt + flightMs, returnAt: departAt + 2 * flightMs,
       units, cashRequired: (best?.cost ?? 0) * units, profit: 0, expectedProfit: 0, expectedUnits: units, cycleOffset: 0, intervalMin: null,
+      nextRestockAt: best?.restockAt ?? null,
     };
     return withEarnings(trip, market, carry);
   };
@@ -202,20 +211,43 @@
   const inFlight = (c, at) => at !== null && c.departAt <= at && at < c.returnAt;
   const dmTone = (armedCount, failed) => (armedCount === DM_KINDS.length ? "dm-on" : armedCount > 0 || failed ? "dm-failed" : "");
   const tickTickTime = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "+0000");
-  // TickTick task bodies for a trip: one titled and due at LEAVE, one at the restock time, no reminder.
-  const tickTickTasks = (c, timeZone) =>
-    [[`Torn ${COUNTRY_NAME[c.country] ?? c.country}`, c.departAt], ["Torn restock", c.restockAt]].map(([name, at]) => ({
-      title: `${hm(at)} ${name}`,
-      startDate: tickTickTime(at),
-      dueDate: tickTickTime(at),
-      isAllDay: false,
-      timeZone,
-    }));
+  // The restock task time: the trip's restock, or for the first row the bought item's next restock still ahead.
+  const taskRestockAt = (c, now) => (isUkNow(c) ? (c.nextRestockAt > now ? c.nextRestockAt : null) : c.restockAt);
+  // TickTick task bodies for a trip: one titled and due at LEAVE, one at the restock time when there is one, no reminder.
+  // The content carries the trip's key, so any browser can find the tasks again.
+  const tickTickTasks = (c, timeZone, restockAt, key) =>
+    [["leave", `Torn ${COUNTRY_NAME[c.country] ?? c.country}`, c.departAt], ["restock", "Torn restock", restockAt]]
+      .filter(([, , at]) => Number.isFinite(at))
+      .map(([kind, name, at]) => ({
+        title: `${hm(at)} ${name}`,
+        content: `${TASK_TAG} ${JSON.stringify({ kind, ...key })}`,
+        startDate: tickTickTime(at),
+        dueDate: tickTickTime(at),
+        isAllDay: false,
+        timeZone,
+      }));
+  const taskKeyFrom = (content) => {
+    const text = String(content ?? "");
+    if (!text.startsWith(`${TASK_TAG} `)) return null;
+    try {
+      return JSON.parse(text.slice(TASK_TAG.length + 1));
+    } catch {
+      return null;
+    }
+  };
+  // A first-row key matches by its departure at check time; any other flight by its restock cycle.
+  const sameTaskKey = (found, key) =>
+    found !== null &&
+    found.country === key.country &&
+    found.itemId === key.itemId &&
+    (Number.isFinite(key.departAt)
+      ? found.departAt === key.departAt
+      : Number.isFinite(found.restockAt) && sameCycle(found.restockAt, key.restockAt, key.intervalMin ?? found.intervalMin));
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, onSitePlan, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
   }
@@ -248,7 +280,16 @@
     xanaxOpen: false,
     xanaxPrice: GM_getValue(XANAX_PRICE_KEY, null),
     hideBelowNow: true,
+    checkedFirst: null,
+    tickTickKeyBad: false,
   });
+
+  for (const key of LEGACY_LOCAL_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
+  for (const key of LEGACY_GM_KEYS) GM_deleteValue(key);
 
   const loadPins = () => {
     try {
@@ -265,27 +306,6 @@
       return [];
     }
   };
-  const slotOf = (c) => ({ country: c.country, itemId: c.itemId, now: isNow(c), restockAt: c.restockAt ?? null, intervalMin: c.intervalMin ?? null });
-  const matches = (slot, c) =>
-    slot.country === c.country &&
-    slot.itemId === c.itemId &&
-    slot.now === isNow(c) &&
-    (slot.now || sameCycle(c.restockAt, slot.restockAt, c.intervalMin ?? slot.intervalMin));
-
-  // Checked immediate flights, kept in this browser.
-  const loadNowSlots = () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null");
-      if (saved && Array.isArray(saved.slots)) return saved.slots.filter((s) => s.now);
-    } catch {}
-    return [];
-  };
-  const saveNowSlots = (slots) => {
-    try {
-      localStorage.setItem(SELECTION_KEY, JSON.stringify({ slots }));
-    } catch {}
-  };
-
   const wrapPlanDay = (planDay) => (args) => {
     state.replan = () => planWithPriority(planDay, args);
     return planWithPriority(planDay, args);
@@ -296,8 +316,7 @@
     const market = withXanaxPrice(state.market, state.xanaxPrice);
     const earn = (c) => withEarnings(c, market, state.carry * state.carryMultiplierAt(c.departAt));
     const candidates = args.candidates.filter((c) => isPinned(pins, c) && !isUkNow(c)).map(earn);
-    if (candidates.length === 0) return planDay(args);
-    const ticket = candidates[0].ticket;
+    const ticket = candidates[0]?.ticket;
     const flightSec = FLIGHT_SEC.uni[ticket];
     const ukDepart = flightSec && state.departFrom !== null ? ukDepartAt(state.departFrom, state.drugReadyAt, 1000 * flightSec) : null;
     const ukNow =
@@ -311,16 +330,16 @@
     const added = fixed.filter((t) => t.itemId > 0 && !listed.some((c) => c.id === t.id)).map(earn);
     const rows = [...listed, ...added];
     const reasons = state.checkTrips ? state.checkTrips(rows, args, withoutKeptFree(args.busy ?? [], loadKeptFree())) : new Map();
-    const feasible = rows.filter((c) => canFly(c, reasons.get(c.id))).sort(byListOrder);
-    const nowSlots = loadNowSlots();
+    const inPlan = (c) => fixed.some((t) => t.id === c.id);
+    const feasible = rows.filter((c) => inPlan(c) || canFly(c, reasons.get(c.id))).sort(byListOrder);
     const overlapsPlan = (c) => fixed.some((t) => c.departAt < t.returnAt + restMs && t.departAt - restMs < c.returnAt);
-    const nowPinned = feasible.filter((c) => !onSitePlan(c) && !overlapsPlan(c) && nowSlots.some((s) => matches(s, c)));
-    const result = planDay({ ...args, objective: "profit", candidates: [], pinned: [...fixed, ...nowPinned] });
+    const firstPinned = feasible.filter((c) => firstRowChecked(state.checkedFirst, c) && !overlapsPlan(c));
+    const result = planDay({ ...args, objective: "profit", candidates: [], pinned: [...fixed, ...firstPinned] });
     const sleepStarts = (args.afk ?? []).map((a) => a.startAt).filter((at) => at > args.windowStart);
     const periodEnd = sleepStarts.length ? Math.min(...sleepStarts) : null;
     const firstView = state.view === null;
     const chosen = result.trips.map((t) => feasible.find((c) => c.id === t.id)).filter(Boolean);
-    state.view = { feasible, chosen, fixed, restMs, periodEnd };
+    state.view = { feasible, chosen, fixed, restMs, periodEnd, hidden: candidates.length === 0 && added.length === 0 };
     if (firstView) {
       refreshMarket();
       loadLeadMinutes();
@@ -358,18 +377,17 @@
 
   // Selection
 
-  // An immediate flight is checked in this browser; a restock flight is added to or removed from the flights added on the site plan.
+  // The first row is checked on this page only; any other flight is added to or removed from the flights added on the site plan.
   const setSelected = (trip, on) => {
-    if (!onSitePlan(trip)) {
-      const slots = loadNowSlots().filter((s) => !matches(s, trip));
-      saveNowSlots(on ? [...slots, slotOf(trip)] : slots);
+    if (isUkNow(trip)) {
+      state.checkedFirst = on ? { itemId: trip.itemId, departAt: Math.round(trip.departAt), returnAt: trip.returnAt } : null;
       state.replan?.();
       return;
     }
     state.prefs[ADDED_PREF]?.setValue((raw) => withSlot(raw, trip, on));
   };
 
-  // Checking a trip selects it, then sets both DMs and TickTick tasks. Unchecking cancels its DMs first and keeps it selected if that fails.
+  // Checking a trip selects it, then sets both DMs (not for the first row) and TickTick tasks. Unchecking cancels its DMs first and keeps it selected if that fails.
   const toggleTrip = async (id) => {
     const trip = state.view?.feasible.find((c) => c.id === id);
     if (!trip || state.busy) return;
@@ -387,73 +405,62 @@
     } else {
       setSelected(trip, true);
       render();
-      if (Number.isFinite(trip.restockAt)) {
+      if (!isUkNow(trip)) {
         if (await syncTripDms(trip, DM_KINDS.filter((kind) => !alertFor(trip, kind)), true)) state.dmFailed.delete(id);
         else state.dmFailed.add(id);
-        await addTripTasks(trip);
       }
+      await addTripTasks(trip);
     }
     state.message ||= "Site timeline follows within a minute.";
     state.busy = false;
     render();
   };
 
-  // TickTick tasks of selected trips, stored as [{ ...slot, tasks: [{ id, projectId }] }].
+  // TickTick tasks of selected trips. Each task's content carries the trip's key; unchecking finds the tasks in the inbox by it.
 
-  const loadTaskRecords = () => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(TASKS_KEY) ?? "[]");
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  };
-  const saveTaskRecords = (records) => {
-    const cutoff = Date.now() - 6 * 3600e3;
-    try {
-      localStorage.setItem(TASKS_KEY, JSON.stringify(records.filter((r) => r.restockAt > cutoff)));
-    } catch {}
-  };
+  const taskKeyOf = (trip) =>
+    isUkNow(trip)
+      ? state.checkedFirst && { country: trip.country, itemId: state.checkedFirst.itemId, departAt: state.checkedFirst.departAt }
+      : { country: trip.country, itemId: trip.itemId, restockAt: Math.round(trip.restockAt), intervalMin: trip.intervalMin ?? null };
 
   const tickTick = async (path, init) => {
     const res = await fetch(`${TICKTICK_URL}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${GM_getValue(TICKTICK_KEY, "")}`, "Content-Type": "application/json" },
     });
-    GM_setValue(TICKTICK_BAD_KEY, keyBadAfter(res.status, GM_getValue(TICKTICK_BAD_KEY, false)));
+    state.tickTickKeyBad = keyBadAfter(res.status, state.tickTickKeyBad);
     return res;
   };
 
   const addTripTasks = async (trip) => {
-    if (!GM_getValue(TICKTICK_KEY, "")) return;
-    const tasks = [];
-    for (const body of tickTickTasks(trip, Intl.DateTimeFormat().resolvedOptions().timeZone)) {
+    const key = taskKeyOf(trip);
+    if (!GM_getValue(TICKTICK_KEY, "") || !key) return;
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    for (const body of tickTickTasks(trip, timeZone, taskRestockAt(trip, Date.now()), key)) {
       try {
-        const res = await tickTick("/task", { method: "POST", body: JSON.stringify(body) });
-        if (res.ok) {
-          const task = await res.json();
-          tasks.push({ id: task.id, projectId: task.projectId });
-        }
+        await tickTick("/task", { method: "POST", body: JSON.stringify(body) });
       } catch {}
     }
-    if (tasks.length) saveTaskRecords([...loadTaskRecords(), { ...slotOf(trip), tasks }]);
   };
 
   const removeTripTasks = async (trip) => {
-    const records = loadTaskRecords();
-    const record = records.find((r) => matches(r, trip));
-    if (!record) return;
-    for (const task of record.tasks) {
-      try {
-        await tickTick(`/project/${task.projectId}/task/${task.id}`, { method: "DELETE" });
-      } catch {}
-    }
-    saveTaskRecords(records.filter((r) => r !== record));
+    const key = taskKeyOf(trip);
+    if (!GM_getValue(TICKTICK_KEY, "") || !key) return;
+    try {
+      const res = await tickTick(TICKTICK_INBOX_PATH);
+      if (!res.ok) return;
+      const tasks = (await res.json()).tasks ?? [];
+      for (const task of tasks.filter((t) => sameTaskKey(taskKeyFrom(t.content), key))) {
+        try {
+          await tickTick(`/project/${task.projectId}/task/${task.id}`, { method: "DELETE" });
+        } catch {}
+      }
+    } catch {}
   };
 
   const saveApiKey = () => {
     GM_setValue(TICKTICK_KEY, root.querySelector('[data-act="key"]').value.trim());
-    GM_setValue(TICKTICK_BAD_KEY, false);
+    state.tickTickKeyBad = false;
     state.keyOpen = false;
     render();
   };
@@ -690,7 +697,7 @@
     const backTone = backClasses.length ? ` class="${backClasses.join(" ")}"` : "";
     return `<li class="row${selected ? " on" : ""}${clash ? " clash" : ""}${tone ? ` ${tone}` : ""}${isUkNow(c) ? " first" : ""}">
       <label><input type="checkbox" data-act="trip" data-id="${c.id}"${selected ? " checked" : ""}${clash || state.busy ? " disabled" : ""}>
-        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c, state.windowStart)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
+        <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c, state.windowStart)}</span><span class="buy">${buyText(c)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
       <span class="profit">${profitText(c)}</span>
     </li>`;
   };
@@ -730,7 +737,7 @@
     return `<div class="panel${state.collapsed ? " collapsed" : ""}">
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
-        ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), GM_getValue(TICKTICK_BAD_KEY, false)) ? `<button data-act="api">API</button>` : ""}
+        ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), state.tickTickKeyBad) ?`<button data-act="api">API</button>` : ""}
         <button data-act="xanax">Xanax</button>
         <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
@@ -780,7 +787,7 @@
   };
 
   function render() {
-    const onPlanner = state.view && location.pathname.startsWith("/dashboard/stocks");
+    const onPlanner = state.view && !state.view.hidden && location.pathname.startsWith("/dashboard/stocks");
     if (!onPlanner || !document.body) {
       if (host) host.style.display = "none";
       return;

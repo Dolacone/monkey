@@ -8,18 +8,21 @@
 
 ### 建立與刪除
 
-1. 勾選有補貨時間的航班時，網站計畫和 DM 照 REQ-004 設定，另外在 TickTick 建 leave task 和 restock task。
+1. 勾選航班時，在 TickTick 建 leave task 和 restock task。
    - leave task 名稱為 `<LEAVE 時間> Torn <國家>`，例如 `12:34 Torn Japan`。
    - restock task 名稱為 `<補貨時間> Torn restock`，例如 `14:30 Torn restock`。
    - 名稱裡的時間和面板時間一樣，是瀏覽器本地時間的 `HH:MM`。
    - task 不設 TickTick 提醒。
+   - 立即航班落地時沒有可買的物品時，只建 leave task。
 2. leave task 的到期時間固定為勾選當下該列的 LEAVE 時間。
 3. restock task 的到期時間固定為勾選當下該航班的補貨時間。
+   - 立即航班用買的物品下一次補貨的時間。
 4. 取消勾選、這趟的 DM 取消成功時，刪除這趟的 leave task 和 restock task。
+   - 在其他裝置建立的 task 也會刪除。
 
 ### API 按鈕
 
-5. 沒有 API key，或最近一次 TickTick 請求因 API key 錯誤失敗時，header 的狀態文字與收合按鈕之間有 API 按鈕。
+5. 沒有 API key，或這次開啟頁面後最近一次 TickTick 請求因 API key 錯誤失敗時，header 的狀態文字與收合按鈕之間有 API 按鈕。
    - 其他情況不顯示 API 按鈕。
    - 例如 TickTick 回 `invalid_token` 時顯示；連線失敗、TickTick 回 5xx、還沒發過請求時不顯示。
    - 按 Save 存新的 API key 後，API 按鈕隱藏，直到這個 key 的請求失敗。

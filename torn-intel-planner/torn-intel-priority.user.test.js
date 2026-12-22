@@ -2,8 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, onSitePlan, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -119,7 +119,7 @@ test('tickTickTasks titles the leave task with time and country, the restock tas
   const leaveAt = new Date(2026, 11, 4, 12, 34, 12, 500).getTime() + 0.9;
   const restockAt = new Date(2026, 11, 4, 14, 30).getTime();
   const t = { country: 'jap', departAt: leaveAt, restockAt };
-  const [leave, restock] = tickTickTasks(t, 'Asia/Taipei');
+  const [leave, restock] = tickTickTasks(t, 'Asia/Taipei', restockAt, { country: 'jap', itemId: 206, restockAt, intervalMin: 147.2 });
   const instant = (s) => {
     assert.match(s, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+0000$/);
     return Date.parse(s.replace('+0000', 'Z'));
@@ -133,7 +133,42 @@ test('tickTickTasks titles the leave task with time and country, the restock tas
   assert.equal('reminders' in restock, false);
   assert.equal(leave.isAllDay, false);
   assert.equal(leave.timeZone, 'Asia/Taipei');
-  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC')[0].title, '12:34 Torn United Kingdom');
+  assert.equal(tickTickTasks({ ...t, country: 'uni' }, 'UTC', restockAt, {})[0].title, '12:34 Torn United Kingdom');
+});
+
+// REQ-008 #1, #4: each task carries the trip's key in its content, not its title, so another browser can find it to delete it.
+test('tickTickTasks puts the trip key in the content and taskKeyFrom reads it back', () => {
+  const key = { country: 'jap', itemId: 206, restockAt: at(21, 39), intervalMin: 147.2 };
+  const [leave, restock] = tickTickTasks({ country: 'jap', departAt: at(19, 37) }, 'UTC', at(21, 39), key);
+  assert.deepEqual(taskKeyFrom(leave.content), { kind: 'leave', ...key });
+  assert.deepEqual(taskKeyFrom(restock.content), { kind: 'restock', ...key });
+  assert.doesNotMatch(leave.title, /206/);
+  assert.equal(taskKeyFrom('家庭吃飯'), null);
+  assert.equal(taskKeyFrom(null), null);
+  assert.equal(taskKeyFrom('tiPriority {broken'), null);
+});
+
+// REQ-008 #1, #3: the first row with nothing to buy, or without a restock ahead, gets the leave task only; with an item restocking later, the restock task is at that time.
+test('tickTickTasks leaves out the restock task without a restock time', () => {
+  const first = { id: 'uni:0:now', country: 'uni', itemId: null, units: 0, departAt: at(13, 0), nextRestockAt: null };
+  const tasks = tickTickTasks(first, 'UTC', taskRestockAt(first, at(13, 0)), { country: 'uni', itemId: null, departAt: at(13, 0) });
+  assert.deepEqual(tasks.map((x) => x.title), ['13:00 Torn United Kingdom']);
+  const heather = { ...first, id: 'uni:267:now', itemId: 267, units: 28, nextRestockAt: at(17, 9) };
+  assert.equal(taskRestockAt(heather, at(13, 0)), at(17, 9));
+  assert.equal(taskRestockAt({ ...heather, nextRestockAt: at(12, 50) }, at(13, 0)), null);
+  assert.equal(taskRestockAt({ id: 'jap:206:3', country: 'jap', restockAt: at(21, 39) }, at(13, 0)), at(21, 39));
+});
+
+// REQ-008 #4: unchecking deletes the tasks of the same flight only: a first row by its departure at check time, any other flight by its restock cycle.
+test('sameTaskKey matches the first row by departure and other flights by restock cycle', () => {
+  const firstKey = { country: 'uni', itemId: 267, departAt: at(13, 0) };
+  assert.equal(sameTaskKey({ kind: 'leave', ...firstKey }, firstKey), true);
+  assert.equal(sameTaskKey({ kind: 'leave', ...firstKey, departAt: at(17, 40) }, firstKey), false);
+  const jpnKey = { country: 'jap', itemId: 206, restockAt: at(21, 39), intervalMin: 147.2 };
+  assert.equal(sameTaskKey({ kind: 'restock', ...jpnKey, restockAt: at(21, 45) }, jpnKey), true);
+  assert.equal(sameTaskKey({ kind: 'restock', ...jpnKey, restockAt: at(23, 52) }, jpnKey), false);
+  assert.equal(sameTaskKey({ kind: 'restock', ...jpnKey, itemId: 205 }, jpnKey), false);
+  assert.equal(sameTaskKey(null, jpnKey), false);
 });
 
 // Prices seen on torn-intel: UK and Japan shop prices, Torn bazaar prices.
@@ -251,7 +286,7 @@ test('marketFrom keeps bazaar prices and the Black Market shop prices per countr
           yataCode: 'uni',
           items: [
             { itemId: 206, itemName: 'Xanax', cost: 858986, quantity: 3819, currentDrainRatePerMin: 2.1, consumptionRatePerMin: 3.4 },
-            { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 0, currentDrainRatePerMin: null, consumptionRatePerMin: 58.8 },
+            { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 0, currentDrainRatePerMin: null, consumptionRatePerMin: 58.8, restockAt: '2026-12-22T05:52:49.500Z' },
           ],
         },
       ],
@@ -260,11 +295,11 @@ test('marketFrom keeps bazaar prices and the Black Market shop prices per countr
   );
   assert.deepEqual(m.bazaar, { 206: 815000 });
   assert.deepEqual(m.blackMarket, { uni: [{ itemId: 206, cost: 858986 }] });
-  assert.deepEqual(m.shop.uni.map((i) => [i.itemName, i.quantity, i.drainPerMin]), [['Xanax', 3819, 2.1], ['Nessie Plushie', 0, 58.8]]);
+  assert.deepEqual(m.shop.uni.map((i) => [i.itemName, i.quantity, i.drainPerMin, i.restockAt]), [['Xanax', 3819, 2.1, null], ['Nessie Plushie', 0, 58.8, Date.parse('2026-12-22T05:52:49.500Z')]]);
 });
 
-// REQ-002: the UK immediate flight is the first row; other immediate flights stay in LEAVE order.
-test('byListOrder puts the UK immediate flight first and orders the rest by LEAVE, then BACK', () => {
+// REQ-002 #9, #19: the first row comes first; every other row, whatever the site calls it, follows LEAVE, then BACK.
+test('byListOrder puts the first row first and orders the rest by LEAVE, then BACK', () => {
   const rows = [
     { ...trip('jap', 206, at(11, 0), at(14, 30)), id: 'jap:206:now' },
     { ...trip('uni', 1246, at(11, 59), at(14, 31)), id: 'uni:1246:now' },
@@ -274,19 +309,26 @@ test('byListOrder puts the UK immediate flight first and orders the rest by LEAV
   assert.deepEqual(rows.sort(byListOrder).map((r) => r.id), ['uni:1246:now', 'uni:1246:0', 'haw:1485:2', 'jap:206:now']);
 });
 
-// REQ-002 #20: only the first row shows NOW in LEAVE, and only once its departure time has come.
+// REQ-002 #19: only the first row shows NOW in LEAVE, and only once its departure time has come.
 test('leaveText shows NOW for the first row leaving now and the clock time otherwise', () => {
   assert.equal(leaveText({ id: 'uni:1246:now', country: 'uni', departAt: at(11, 59) }, at(11, 59)), 'NOW');
   assert.equal(leaveText({ id: 'jap:1333:now', country: 'jap', departAt: at(11, 59) }, at(11, 59)), '11:59');
   assert.equal(leaveText({ id: 'uni:1246:1', country: 'uni', departAt: at(18, 13) }, at(11, 59)), '18:13');
 });
 
-// REQ-002 #20: in flight to the UK at 15:49, the earliest departure back in Torn is 18:05, so LEAVE shows 18:05 instead of NOW.
+// REQ-002 #8: the first row shows its landing time in BUY, or N/A with nothing to buy; other rows show their BUY time.
+test('buyText shows N/A only for the first row with nothing to buy', () => {
+  assert.equal(buyText({ id: 'uni:267:now', country: 'uni', units: 28, buyAt: at(13, 50) }), '13:50');
+  assert.equal(buyText({ id: 'uni:0:now', country: 'uni', units: 0, buyAt: at(13, 50) }), 'N/A');
+  assert.equal(buyText({ id: 'jap:206:3', country: 'jap', units: 28, buyAt: at(21, 39) }), '21:39');
+});
+
+// REQ-002 #19: in flight to the UK at 15:49, the earliest departure back in Torn is 18:05, so LEAVE shows 18:05 instead of NOW.
 test('leaveText shows the earliest departure time while the first row cannot leave yet', () => {
   assert.equal(leaveText({ id: 'uni:267:now', country: 'uni', departAt: at(18, 5) }, at(15, 49)), '18:05');
 });
 
-// REQ-002 #20: at 04:05 inside a 01:00-06:00 sleep window the site rejects leaving now as afk-departure; the first row still shows, other rows do not.
+// REQ-002 #19: at 04:05 inside a 01:00-06:00 sleep window the site rejects leaving now as afk-departure; the first row still shows, other rows do not.
 test('canFly lets only the first row through the sleep-window reasons', () => {
   const first = { ...trip('uni', 267, at(4, 5), at(6, 37)), id: 'uni:267:now' };
   const other = { ...trip('uni', 268, at(4, 5), at(6, 42)), id: 'uni:268:0' };
@@ -300,7 +342,7 @@ test('canFly lets only the first row through the sleep-window reasons', () => {
   assert.equal(canFly(other, undefined), true);
 });
 
-// REQ-002 #20: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.
+// REQ-002 #19: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.
 test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
   const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34));
   assert.equal(t.id, 'uni:267:now');
@@ -311,7 +353,14 @@ test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
   assert.equal(leaveText(t, at(12, 34)), 'NOW');
 });
 
-// REQ-002 #20: only items still on the shelf at arrival count; Heather in stock now but drained within the 76-minute flight loses to Inkwell.
+// REQ-008 #3: the first row's restock task uses the bought item's next restock time from torn-intel's live stock.
+test('ukNowTrip carries the bought item restock time', () => {
+  const restocking = { ...market, shop: { uni: market.shop.uni.map((i) => (i.itemId === 267 ? { ...i, restockAt: at(17, 9) } : i)) } };
+  assert.equal(ukNowTrip(restocking, at(12, 34), 4560e3, 28, 'wlt', at(12, 34)).nextRestockAt, at(17, 9));
+  assert.equal(ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34)).nextRestockAt, null);
+});
+
+// REQ-002 #19: only items still on the shelf at arrival count; Heather in stock now but drained within the 76-minute flight loses to Inkwell.
 test('ukNowTrip skips an item that sells out before arrival and buys only what is left', () => {
   const drained = {
     ...market,
@@ -328,7 +377,7 @@ test('ukNowTrip skips an item that sells out before arrival and buys only what i
   assert.equal(t.profit, (11000 - 380) * 2 + (858986 - 815000) * 28);
 });
 
-// REQ-002 #20: leaving later, the shelf keeps draining until arrival; Heather lasts a 76-minute flight from now but not a 2h16m wait plus the flight.
+// REQ-002 #19: leaving later, the shelf keeps draining until arrival; Heather lasts a 76-minute flight from now but not a 2h16m wait plus the flight.
 test('ukNowTrip counts the drain from now until arrival when the flight leaves later', () => {
   const slow = {
     ...market,
@@ -345,7 +394,7 @@ test('ukNowTrip counts the drain from now until arrival when the flight leaves l
   assert.equal(later.departAt, at(18, 5));
 });
 
-// REQ-002 #20: with nothing left to buy at arrival, the NOW row still exists and carries Xanax out.
+// REQ-002 #19: with nothing left to buy at arrival, the NOW row still exists and carries Xanax out.
 test('ukNowTrip keeps the NOW row with the sell earning only when nothing is left to buy', () => {
   const empty = { ...market, shop: { uni: [{ itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 0, drainPerMin: 76.7 }] } };
   const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt', at(12, 0));
@@ -361,26 +410,26 @@ const jpn = { ...trip('jap', 206, at(13, 32), at(17, 21), 3202000), id: 'jap:206
 const haw = { ...trip('haw', 1485, at(13, 31), at(15, 37), 1354500), id: 'haw:1485:0' };
 const ids = (rows) => rows.map((c) => c.id);
 
-// REQ-002 #21: a row earning less per hour than the UK NOW row is below NOW; an equal rate is not, and without a NOW row nothing is.
+// REQ-002 #20: a row earning less per hour than the UK NOW row is below NOW; an equal rate is not, and without a NOW row nothing is.
 test('belowNow compares the per-hour profit with the UK NOW row', () => {
   assert.equal(belowNow(jpn, nowRow), true);
   assert.equal(belowNow(ukHeather, nowRow), false);
   assert.equal(belowNow(haw, null), false);
 });
 
-// REQ-002 #21: with hiding on, JPN at 839k/h and HAW drop out next to a 846k/h NOW row; the NOW row and the equal-rate UK trip stay.
+// REQ-002 #20: with hiding on, JPN at 839k/h and HAW drop out next to a 846k/h NOW row; the NOW row and the equal-rate UK trip stay.
 test('shownRows hides rows below the NOW per-hour profit', () => {
   const view = { feasible: [nowRow, haw, jpn, ukHeather], chosen: [], periodEnd: null };
   assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'uni:267:1']);
 });
 
-// REQ-002 #21: a checked row stays listed even below NOW, so it can still be unchecked and its DMs cancelled.
+// REQ-002 #20: a checked row stays listed even below NOW, so it can still be unchecked and its DMs cancelled.
 test('shownRows keeps a checked row below NOW', () => {
   const view = { feasible: [nowRow, haw, jpn], chosen: [haw], periodEnd: null };
   assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'haw:1485:0']);
 });
 
-// REQ-002 #22 and #9, #13: with hiding off every profitable row in the period is listed; loss-making and out-of-period rows never are.
+// REQ-002 #21 and #9, #13: with hiding off every profitable row in the period is listed; loss-making and out-of-period rows never are.
 test('shownRows lists every profitable in-period row when hiding is off', () => {
   const loss = { ...trip('can', 206, at(13, 0), at(14, 0), -5000), id: 'can:206:0' };
   const late = { ...trip('jap', 206, at(23, 30), at(3, 0), 3202000), id: 'jap:206:3' };
@@ -388,7 +437,7 @@ test('shownRows lists every profitable in-period row when hiding is off', () => 
   assert.deepEqual(ids(shownRows(view, false)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
 });
 
-// REQ-002 #20: leaving at 13:00 with a 76-minute flight comes back at 15:32; the first row waits only for a Xanax time from LEAVE up to BACK.
+// REQ-002 #19: leaving at 13:00 with a 76-minute flight comes back at 15:32; the first row waits only for a Xanax time from LEAVE up to BACK.
 test('ukDepartAt waits for the Xanax time only when it falls inside the trip', () => {
   const flight = 4560e3;
   assert.equal(ukDepartAt(at(13, 0), at(13, 40), flight), at(13, 40));
@@ -401,6 +450,16 @@ test('ukDepartAt waits for the Xanax time only when it falls inside the trip', (
   assert.equal(leaveText(wait, at(13, 0)), '13:40');
   const go = ukNowTrip(market, ukDepartAt(at(13, 0), at(18, 0), flight), flight, 28, 'wlt', at(13, 0));
   assert.equal(leaveText(go, at(13, 0)), 'NOW');
+});
+
+// REQ-002 #9: a flight in the site plan is listed even when it loses money, fails a site limit check, or leaves after the period; once unchecked, the same rules as any row apply.
+test('shownRows always lists flights in the site plan', () => {
+  const loss = { ...trip('can', 206, at(13, 0), at(14, 0), -5000), id: 'can:206:0' };
+  const late = { ...trip('jap', 206, at(23, 30), at(3, 0), 3202000), id: 'jap:206:3' };
+  const planned = { feasible: [nowRow, loss, late], chosen: [loss, late], fixed: [loss, late], periodEnd: at(23, 0) };
+  assert.deepEqual(ids(shownRows(planned, false)), ['uni:267:now', 'can:206:0', 'jap:206:3']);
+  const unchecked = { feasible: [nowRow, loss, late], chosen: [], fixed: [], periodEnd: at(23, 0) };
+  assert.deepEqual(ids(shownRows(unchecked, false)), ['uni:267:now']);
 });
 
 // REQ-005 #7: the Xanax time counts from LEAVE (included) up to BUY (excluded).
@@ -431,7 +490,7 @@ test('shownRows keeps a checked row with the Xanax time between LEAVE and BUY', 
   assert.deepEqual(ids(shownRows(view, false, at(13, 40))), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
 });
 
-// REQ-002 #20: the first row is not bound by the sleep window; waiting for Xanax at 23:30 past a 23:00 sleep start, it still shows.
+// REQ-002 #19: the first row is not bound by the sleep window; waiting for Xanax at 23:30 past a 23:00 sleep start, it still shows.
 test('shownRows keeps the first row after the period end', () => {
   const late = { ...firstX, departAt: at(23, 30), buyAt: at(23, 59), returnAt: at(23, 59) + 4560e3 };
   const other = { ...jpnX, id: 'jap:206:3', departAt: at(23, 10), buyAt: at(23, 50), returnAt: at(23, 59) };
@@ -443,7 +502,7 @@ test('shownRows keeps the first row after the period end', () => {
 const sharkSlot = ['haw', 1485, at(13, 47), 96.963722];
 const sharkTrip = { id: 'haw:1485:1', country: 'haw', itemId: 1485, restockAt: at(13, 50), intervalMin: 96.963722 };
 
-// REQ-003 #4: checking adds the trip's slot once; the same restock cycle within half the interval counts as the same slot.
+// REQ-003 #3: checking adds the trip's slot once; the same restock cycle within half the interval counts as the same slot.
 test('withSlot adds the trip slot once, replacing the same restock cycle', () => {
   const added = withSlot([['jap', 206, at(17, 11), 147.2]], sharkTrip, true);
   assert.deepEqual(added, [['jap', 206, at(17, 11), 147.2], ['haw', 1485, at(13, 50), 96.963722]]);
@@ -451,24 +510,28 @@ test('withSlot adds the trip slot once, replacing the same restock cycle', () =>
   assert.deepEqual(withSlot(null, sharkTrip, true), [['haw', 1485, at(13, 50), 96.963722]]);
 });
 
-// REQ-003 #5: unchecking drops the trip's slot only; another cycle of the same item and other items stay.
+// REQ-003 #4: unchecking drops the trip's slot only; another cycle of the same item and other items stay.
 test('withSlot removes only the slot of the same restock cycle', () => {
   const nextCycle = ['haw', 1485, at(15, 24), 96.963722];
   const jap = ['jap', 206, at(17, 11), 147.2];
   assert.deepEqual(withSlot([sharkSlot, nextCycle, jap], sharkTrip, false), [nextCycle, jap]);
 });
 
-// REQ-003 #4, #5, #6: a flight that buys at or after its restock is checked on the site plan, even when the site names it as leaving now.
-// A site flight leaving now that buys the current stock before the next restock is an immediate flight, like the UK row without a restock time.
-test('onSitePlan follows the buy and restock times, not the id', () => {
-  assert.equal(onSitePlan({ id: 'haw:1485:now', buyAt: at(13, 57), restockAt: at(13, 46) }), true);
-  assert.equal(onSitePlan({ id: 'jap:206:3', buyAt: at(21, 39), restockAt: at(21, 39) }), true);
-  assert.equal(onSitePlan({ id: 'jap:277:now', buyAt: at(14, 50), restockAt: at(15, 42) }), false);
-  assert.equal(onSitePlan({ id: 'uni:267:now', buyAt: at(14, 10), restockAt: undefined }), false);
-  assert.equal(onSitePlan({ id: 'uni:267:now', buyAt: at(14, 10), restockAt: null }), false);
+// REQ-003 #5: a first-row check holds for that flight only, until it would be back; the next first row after that is unchecked.
+// Only the first row is checked on the page; every other row goes to the site plan, whatever the site calls it.
+test('firstRowChecked keeps a first-row check until the checked flight would be back', () => {
+  const checked = { itemId: 267, departAt: at(13, 0), returnAt: at(15, 32) };
+  const first = (leave) => ({ id: 'uni:267:now', country: 'uni', itemId: 267, departAt: leave });
+  assert.equal(firstRowChecked(checked, first(at(13, 0))), true);
+  assert.equal(firstRowChecked(checked, first(at(13, 40))), true);
+  assert.equal(firstRowChecked(checked, { ...first(at(14, 0)), id: 'uni:1246:now', itemId: 1246 }), true);
+  assert.equal(firstRowChecked(checked, first(at(15, 32))), false);
+  assert.equal(firstRowChecked(checked, first(at(17, 40))), false);
+  assert.equal(firstRowChecked(null, first(at(13, 0))), false);
+  assert.equal(firstRowChecked(checked, { id: 'haw:1485:now', country: 'haw', itemId: 1485, departAt: at(13, 0) }), false);
 });
 
-// REQ-002 #9, REQ-001 #5: the Dial's kept-free windows are not a site limit, so they do not hide flights; other busy windows stay.
+// REQ-002 #9: the Dial's kept-free windows are not a site limit, so they do not hide flights; other busy windows stay.
 test('withoutKeptFree drops only the kept-free windows', () => {
   const keptFree = { startAt: at(15, 9), endAt: at(18, 58) };
   const away = { startAt: at(9, 0), endAt: at(10, 0) };

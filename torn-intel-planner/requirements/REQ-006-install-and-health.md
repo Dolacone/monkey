@@ -10,6 +10,6 @@
 2. `@downloadURL` 與 `@updateURL` 都指向 GitHub master branch 的 `torn-intel-planner/torn-intel-priority.user.js` raw URL。
 3. 生效時，console 的 `window.__tiPriority.patched` 列出 4 項。
 4. `patched` 少於 4 項，表示網站改版、補丁失效。
-5. 排程補丁失效時，不顯示面板，網站計畫不套用優先組合排程。
+5. 排程補丁失效時，不顯示面板。
 6. 排程補丁生效、其他補丁失效時，面板仍然顯示。
 7. 可飛判斷補丁失效時，面板也列出不符合網站限制的航班。

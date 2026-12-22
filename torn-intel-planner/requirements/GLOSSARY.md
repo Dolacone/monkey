@@ -5,7 +5,7 @@
 | 優先組合 | 使用者釘選的一組「國家 + 物品」，例如 Japan Xanax |
 | 釘選 | torn-intel Destinations 表格中加上星號的「國家 + 物品」列 |
 | 航班 | 一趟來回：出發（LEAVE）、在國外購買（BUY）、回到 Torn（BACK） |
-| 立即航班 | 買國外目前庫存、不等補貨的航班，沒有補貨時間 |
+| 立即航班 | 面板第一列的航班，由 script 算出，不在 torn-intel 頁面上 |
 | bazaar 價 | torn-intel 提供的 Torn bazaar 價格 |
 | 國外價 | 國外商店的售價 |
 | Xanax 固定價 | 使用者在面板設定的 Xanax 價格，設定後取代 Xanax 的 bazaar 價 |
@@ -16,7 +16,8 @@
 | 排程補丁 | 替換網站排程函式的補丁 |
 | 可飛判斷補丁 | 取得網站航班限制檢查的補丁 |
 | 網站計畫寫入補丁 | 取得網站儲存加入航班的 setter 的補丁 |
-| 網站計畫 | torn-intel Departure Planner 排出的當天行程（時間軸與 Trips） |
+| 網站限制 | 網站的航班限制：回到 Torn 的時間、睡眠時段、rest 時間、barrier |
+| 網站計畫 | torn-intel 存的當天行程，Dial、時間軸和 Trips 都顯示 |
 | leave DM | 出發前的 Discord 提醒，即使用者說的 FLIGHT DM |
 | restock DM | 補貨時的 Discord 提醒 |
 | leave task | 出發時間的 TickTick task |

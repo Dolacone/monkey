@@ -45,14 +45,19 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 - `api.ticktick.com` 的 CORS 回應 `access-control-allow-origin: *`，允許 `authorization` header。
   - 腳本直接用頁面 `fetch` 呼叫，不用 `GM_xmlhttpRequest`。
-- 建 task 不送 `projectId`。
-  - DELETE 用的 `projectId` 取自建立時的回應。
-- task id 依 slot 存在 `localStorage`，取消勾選時用同一套比對找回這趟的 task。
+- 建 task 不送 `projectId`，task 進使用者的預設清單。
+- task 的 content 是 `tiPriority <JSON>`，JSON 是這趟的 key 加上 `kind`（`leave` 或 `restock`）。
+  - 第一列的 key：`country`、`itemId`、勾選當下的出發時間 `departAt`。
+  - 其他航班的 key：`country`、`itemId`、`restockAt`、`intervalMin`。
+- 取消勾選時 GET `/project/inbox/data`，content 的 key 相符的 task 都 DELETE，`projectId` 取自查詢回應。
+  - 第一列比對出發時間，其他航班比對補貨週期（`sameCycle`），所以其他瀏覽器建的 task 也找得到。
+  - content 沒有 `tiPriority` 前綴的 task 不比對，1.5.10 以前建的 task 因此不會被刪。
+  - `inbox` 這個 project id 用 TickTick MCP 查詢有效；用 API Token 查詢還沒在真實帳號驗證。
 - TickTick 請求失敗不影響勾選結果和 DM。
 - 面板每次重繪會重建 HTML，重繪時保留 API key 和 Xanax 固定價輸入框已輸入的內容和焦點。
 - 每個 TickTick 回應都更新 API key 錯誤紀錄：401 記為錯誤，2xx 清除，其他狀態和連線失敗不改變紀錄。
   - 錯誤 token 實測回 401 `invalid_token`。
-  - 紀錄存在 Tampermonkey storage，重新整理後沿用；按 Save 存 key 時清除。
+  - 紀錄存在頁面記憶體 `state.tickTickKeyBad`，重新整理後回到沒有錯誤；按 Save 存 key 時清除。
 
 ## REQ-009 — 價格來源
 
@@ -74,7 +79,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 ## REQ-002 — 第一列
 
 - 第一列是腳本自己產生的 `uni` `:now` 航班，不讀網站候選航班裡的 `uni` `:now` 航班。
-  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法。
+  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站 `:now` 候選航班的出發時間同一算法。
     - 從這個時間出發、Xanax 時間落在 LEAVE（含）到 BACK（不含）之間時，改用 Xanax 時間；BACK 是出發時間加兩倍 `FLIGHT_SEC.uni[ticket]`。
     - Xanax 時間每次讀取後重算計畫，第一列的出發時間和物品跟著更新。
   - 網站的 `departNotBefore` 是 Departure Planner 的 `firstDepartureNotBefore`：回到 Torn 的時間加 rest 分鐘，以及住院結束時間，兩者取晚的。
@@ -90,8 +95,12 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 沒有物品可買時，這趟只有 sell earning。
 - 它只加入可飛判斷和面板，不加入交給 `planDay` 的候選。
   - 可飛判斷的理由是 `afk-departure` 或 `afk-purchase` 時，第一列照樣列出；其他理由照樣排除它。
-  - 勾選後存在瀏覽器，放進 `planDay` 的 `pinned`。
-  - 這趟沒有補貨時間，勾選不設 DM，也不建 TickTick task。
+- 勾選存在頁面記憶體 `state.checkedFirst`：物品、勾選當下的出發時間和回程時間。
+  - 第一列的出發時間早於勾選時的回程時間時，算同一趟；之後的第一列是未勾選。
+  - 勾選的第一列放進 `planDay` 的 `pinned`，和網站計畫的航班重疊時不放。
+  - 勾選不設 DM。
+  - restock task 的時間取 `/api/foreign-stock/live` 該物品的 `restockAt`；時間已過或沒有時只建 leave task。
+- 沒有物品可買時，`units` 是 0，BUY 顯示 `N/A`。
 
 ## REQ-002 — 低於 NOW 的航班
 
@@ -106,27 +115,26 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## REQ-003 — 與網站計畫同步
 
-- 排程補丁一律以空的候選呼叫網站的 `planDay`，`pinned` 是網站傳入的 `pinned` 加上勾選的立即航班。
+- 排程補丁一律以空的候選呼叫網站的 `planDay`，沒有優先組合航班時也一樣；`pinned` 是網站傳入的 `pinned` 加上勾選的第一列。
+- 沒有優先組合航班、網站計畫也沒有航班時，`view.hidden` 為 true，面板不顯示。
 - 網站把加入的航班存在 `/api/ui-prefs` 的 `dp_added_trips`，格式是 `[country, itemId, restockAt, intervalMin]`。
   - 網站把它解析成航班，放進 `planDay` 的 `pinned`。
   - 網站自己把值存到伺服器和 `localStorage` 的 `uipref_dp_added_trips`。
 - 網站計畫寫入補丁包裝網站的 `usePref`，記下 `dp_added_trips` 最近一次 render 的 `setValue`。
   - 網站的 export 物件載入後凍結，只能在 `document-start` 包裝。
-- 有補貨時間的航班，勾選時把 slot 加入 `dp_added_trips`，取消時移除同一補貨週期的 slot。
-  - 判斷依 BUY 和補貨時間，不依 id：BUY 不早於補貨時間的航班存在網站計畫，其他是立即航班。
-  - 網站把加入的 slot 解析成 id 結尾是 `:now` 的航班時，這趟 BUY 在補貨之後，例如 HAW 12:54、BUY 13:57、補貨 13:46。
-  - 網站的 `:now` 候選都帶下一次補貨時間；BUY 早於它時買的是現有庫存，slot 會被網站解析成之後的另一趟。
+- 第一列以外的航班，勾選時把 slot 加入 `dp_added_trips`，取消時移除同一補貨週期的 slot。
   - 腳本不寫 `dp_removed_trips`：網站把其中的 slot 從候選排除，這趟就不會再出現在面板。
+- 網站計畫中的航班（`planDay` 的 `pinned` 中有物品的）不經可飛判斷，也不受利潤、時段、低於 NOW、Xanax 時間的條件限制。
 - 可飛判斷傳給網站的 busy 不含網站計畫中的航班，也不含 Dial 的 kept free 時段。
   - 和網站計畫重疊的列照樣列出，由重疊鎖定處理。
   - kept free 讀自 `localStorage` 的 `uipref_dp_dial_kept_free`，網站把它接在 `busy` 後面。
 - 勾選框讀 `planDay` 結果中列在面板上的航班。
-- 立即航班的勾選存在 `tiPrioritySelection`，放進 `pinned`。
+- 啟動時刪除舊版存在瀏覽器的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks` 和 Tampermonkey storage `tickTickKeyBad`，需要 `@grant GM_deleteValue`。
 - Turbopack chunk 有兩種格式：module list 直接放在 push 的陣列裡，或包在 IIFE 回傳的陣列裡；`usePref` 的 chunk 是後者。
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、勾選存在網站或瀏覽器的判斷、kept free 時段不擋航班。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
@@ -135,6 +143,11 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 睡眠時段 01:00-06:00 內的 04:21：網站對第一列回 `afk-departure`，面板第一列仍顯示 `NOW`。
   - 飛行中、最早 12:54 出發、Xanax 時間 16:35：第一列 12:54 出發、15:26 回來，Xanax 時間在 BACK 之後，LEAVE 顯示 `12:54`，棕色底。
   - Xanax 時間 16:35：LEAVE 在 16:35 前、BUY 在 16:35 後的 JPN 15:09、UK 15:36、15:53、16:11、HAW 16:34 都沒勾選，不列出。
-  - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。
-  - 網站計畫同步：Dial 加入的 HAW 12:44 網站回 `too-early`，不列出；勾選 HAW 19:38 後 `dp_added_trips` 多出 20:41 的 slot，Dial 出現 19:38 到 21:44；取消後兩者都移除，這趟仍列出、未勾選；過程中沒有自動排入的航班。
+  - API 按鈕與 API key 儲存。
+  - 網站計畫同步：勾選 HAW 19:38 後 `dp_added_trips` 多出 20:41 的 slot，Dial 出現 19:38 到 21:44；取消後兩者都移除，這趟仍列出、未勾選；過程中沒有自動排入的航班。
   - 12:37，Dial 加入的 HAW 12:54（id `haw:1485:now`、補貨 13:46）：取消勾選寫出的 `dp_added_trips` 只剩 12:11 的 slot，這趟仍是網站候選、可飛判斷沒有理由；再勾選寫出 12:11 和 13:46 兩個 slot（攔下寫入和 DM 請求，沒送到網站）；kept free 15:09-18:58 內的 JPN 17:21 列出；和 HAW 12:54 重疊的 UK 第一列、ARG 14:06、HAW 14:16 鎖住列出。
+  - 14:07 在 iframe 載入這一版（GM storage、`localStorage` 寫入、`dp_added_trips` 的 setter、非 GET 請求和 TickTick 都攔下，沒送出）：
+    - `patched` 4 項；舊版三個 key 的刪除被攔下記錄，真實頁面的值仍在。
+    - 勾選第一列 UK 16:35：沒有寫 `dp_added_trips`，沒有 DM 請求；建 `16:35 Torn United Kingdom` 和 `14:23 Torn restock`，content 帶 `uni`、198、出發時間。取消勾選：GET inbox，只刪這兩個 task。
+    - 取消網站計畫的 HAW 17:24：送兩次 `plan-alerts` 取消 DM，GET inbox，刪除另一個瀏覽器建的同補貨週期 task，`dp_added_trips` 寫出移除 18:02 的 slot；沒有 `tiPriority` 前綴的 task 保留。
+    - 釘選清空時：`planDay` 結果只有網站計畫的 HAW 17:24 和 JPN 19:37，面板只列這兩趟，沒有第一列。
