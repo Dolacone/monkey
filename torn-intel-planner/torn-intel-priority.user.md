@@ -91,6 +91,7 @@
 - Tampermonkey storage 的 `xanaxFixedPrice`：Xanax 固定價，沒設定時是 `null`。
 - `window.__tiPriority`：腳本狀態，含 `patched`。
 - 腳本只讀、不寫網站的 `localStorage` `uipref_dp_favorites`：`[{ code, itemId, itemName }]`。
+- 腳本只讀、不寫網站的 `localStorage` `uipref_dp_dial_kept_free`：`[{ startAt, endAt }]`。
 
 ## 穩定性
 

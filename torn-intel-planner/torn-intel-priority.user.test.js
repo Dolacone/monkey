@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, onSitePlan, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -456,4 +456,21 @@ test('withSlot removes only the slot of the same restock cycle', () => {
   const nextCycle = ['haw', 1485, at(15, 24), 96.963722];
   const jap = ['jap', 206, at(17, 11), 147.2];
   assert.deepEqual(withSlot([sharkSlot, nextCycle, jap], sharkTrip, false), [nextCycle, jap]);
+});
+
+// REQ-003 #5, #6: a flight with a restock time is checked on the site plan, even when the site names it as leaving now; one without a restock time stays in the browser.
+test('onSitePlan follows the restock time, not the id', () => {
+  assert.equal(onSitePlan({ id: 'haw:1485:now', restockAt: at(13, 46) }), true);
+  assert.equal(onSitePlan({ id: 'jap:206:3', restockAt: at(21, 0) }), true);
+  assert.equal(onSitePlan({ id: 'uni:267:now', restockAt: undefined }), false);
+  assert.equal(onSitePlan({ id: 'uni:267:now', restockAt: null }), false);
+});
+
+// REQ-002 #9, REQ-001 #5: the Dial's kept-free windows are not a site limit, so they do not hide flights; other busy windows stay.
+test('withoutKeptFree drops only the kept-free windows', () => {
+  const keptFree = { startAt: at(15, 9), endAt: at(18, 58) };
+  const away = { startAt: at(9, 0), endAt: at(10, 0) };
+  assert.deepEqual(withoutKeptFree([away, { ...keptFree }], [keptFree]), [away]);
+  assert.deepEqual(withoutKeptFree([away], []), [away]);
+  assert.deepEqual(withoutKeptFree([{ startAt: at(15, 9), endAt: at(19, 0) }], [keptFree]), [{ startAt: at(15, 9), endAt: at(19, 0) }]);
 });

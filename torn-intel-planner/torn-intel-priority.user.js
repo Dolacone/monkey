@@ -18,6 +18,7 @@
   const SELECTION_KEY = "tiPrioritySelection";
   const ADDED_PREF = "dp_added_trips";
   const PINS_KEY = "uipref_dp_favorites";
+  const KEPT_FREE_KEY = "uipref_dp_dial_kept_free";
   const LEAVE_ALERTS_URL = "/api/foreign-stock/flight-alerts";
   const RESTOCK_ALERTS_URL = "/api/foreign-stock/restock-alerts";
   const PLAN_ALERTS_URL = "/api/foreign-stock/plan-alerts";
@@ -81,6 +82,11 @@
   // The first row leaves at the earliest departure, or at the Xanax time when it falls from LEAVE up to, but not including, BACK.
   const ukDepartAt = (departFrom, xanaxAt, flightMs) =>
     xanaxAt !== null && departFrom <= xanaxAt && xanaxAt < departFrom + 2 * flightMs ? xanaxAt : departFrom;
+  // A flight with a restock time is checked on the site plan; one without is checked in the browser.
+  const onSitePlan = (c) => Number.isFinite(c.restockAt);
+  // Busy windows the site checks flights against, without the Dial's kept-free windows.
+  const withoutKeptFree = (busy, keptFree) =>
+    busy.filter((b) => !keptFree.some((k) => k.startAt === b.startAt && k.endAt === b.endAt));
   // Listed rows: profitable and in period, the first row in any period.
   // With hideBelowNow, rows earning less per hour than the first row drop out unless checked.
   // Rows with the Xanax time between LEAVE and BUY drop out unless checked or first.
@@ -208,7 +214,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, onSitePlan, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -247,6 +253,14 @@
   const loadPins = () => {
     try {
       return pinsFrom(localStorage.getItem(PINS_KEY));
+    } catch {
+      return [];
+    }
+  };
+  const loadKeptFree = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEPT_FREE_KEY) ?? "[]");
+      return Array.isArray(saved) ? saved : [];
     } catch {
       return [];
     }
@@ -293,20 +307,14 @@
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
-    const busyWith = (trips) => [...(args.busy ?? []), ...trips.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
-    const flyable = (trips, busy) => {
-      const reasons = state.checkTrips ? state.checkTrips(trips, args, busy) : new Map();
-      return trips.filter((c) => canFly(c, reasons.get(c.id)));
-    };
-    const open = flyable(listed.filter((c) => !fixed.some((t) => t.id === c.id)), busyWith(fixed));
-    // Flights added on the site plan, checked against the site's limits without their own slot.
-    const added = fixed
-      .filter((t) => t.itemId > 0)
-      .map((t) => listed.find((c) => c.id === t.id) ?? earn(t))
-      .filter((a) => flyable([a], busyWith(fixed.filter((t) => t.id !== a.id))).length > 0);
-    const feasible = [...open, ...added].sort(byListOrder);
+    // Flights on the site plan are rows too; overlaps with them lock rows instead of hiding them.
+    const added = fixed.filter((t) => t.itemId > 0 && !listed.some((c) => c.id === t.id)).map(earn);
+    const rows = [...listed, ...added];
+    const reasons = state.checkTrips ? state.checkTrips(rows, args, withoutKeptFree(args.busy ?? [], loadKeptFree())) : new Map();
+    const feasible = rows.filter((c) => canFly(c, reasons.get(c.id))).sort(byListOrder);
     const nowSlots = loadNowSlots();
-    const nowPinned = open.filter((c) => isNow(c) && nowSlots.some((s) => matches(s, c)));
+    const overlapsPlan = (c) => fixed.some((t) => c.departAt < t.returnAt + restMs && t.departAt - restMs < c.returnAt);
+    const nowPinned = feasible.filter((c) => !onSitePlan(c) && !overlapsPlan(c) && nowSlots.some((s) => matches(s, c)));
     const result = planDay({ ...args, objective: "profit", candidates: [], pinned: [...fixed, ...nowPinned] });
     const sleepStarts = (args.afk ?? []).map((a) => a.startAt).filter((at) => at > args.windowStart);
     const periodEnd = sleepStarts.length ? Math.min(...sleepStarts) : null;
@@ -352,7 +360,7 @@
 
   // An immediate flight is checked in this browser; a restock flight is added to or removed from the flights added on the site plan.
   const setSelected = (trip, on) => {
-    if (isNow(trip)) {
+    if (!onSitePlan(trip)) {
       const slots = loadNowSlots().filter((s) => !matches(s, trip));
       saveNowSlots(on ? [...slots, slotOf(trip)] : slots);
       state.replan?.();

@@ -112,16 +112,19 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 網站自己把值存到伺服器和 `localStorage` 的 `uipref_dp_added_trips`。
 - 網站計畫寫入補丁包裝網站的 `usePref`，記下 `dp_added_trips` 最近一次 render 的 `setValue`。
   - 網站的 export 物件載入後凍結，只能在 `document-start` 包裝。
-- 勾選有補貨時間的航班時，把 slot 加入 `dp_added_trips`；取消時移除同一補貨週期的 slot。
+- 有補貨時間的航班，勾選時把 slot 加入 `dp_added_trips`，取消時移除同一補貨週期的 slot。
+  - 判斷依補貨時間，不依 id：網站會把加入的 slot 解析成 id 結尾是 `:now`、但有補貨時間的航班。
   - 腳本不寫 `dp_removed_trips`：網站把其中的 slot 從候選排除，這趟就不會再出現在面板。
-- 網站加入的航班佔用自己的時段，可飛判斷時只排除它自己的時段，其他限制照樣檢查。
+- 可飛判斷傳給網站的 busy 不含網站計畫中的航班，也不含 Dial 的 kept free 時段。
+  - 和網站計畫重疊的列照樣列出，由重疊鎖定處理。
+  - kept free 讀自 `localStorage` 的 `uipref_dp_dial_kept_free`，網站把它接在 `busy` 後面。
 - 勾選框讀 `planDay` 結果中列在面板上的航班。
 - 立即航班的勾選存在 `tiPrioritySelection`，放進 `pinned`。
 - Turbopack chunk 有兩種格式：module list 直接放在 push 的陣列裡，或包在 IIFE 回傳的陣列裡；`usePref` 的 chunk 是後者。
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、勾選存在網站或瀏覽器的判斷、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
@@ -132,3 +135,4 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - Xanax 時間 16:35：LEAVE 在 16:35 前、BUY 在 16:35 後的 JPN 15:09、UK 15:36、15:53、16:11、HAW 16:34 都沒勾選，不列出。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。
   - 網站計畫同步：Dial 加入的 HAW 12:44 網站回 `too-early`，不列出；勾選 HAW 19:38 後 `dp_added_trips` 多出 20:41 的 slot，Dial 出現 19:38 到 21:44；取消後兩者都移除，這趟仍列出、未勾選；過程中沒有自動排入的航班。
+  - 12:37，Dial 加入的 HAW 12:54（id `haw:1485:now`、補貨 13:46）：取消勾選寫出的 `dp_added_trips` 只剩 12:11 的 slot（攔下寫入，沒送到網站）；kept free 15:09-18:58 內的 JPN 17:21 列出；和 HAW 12:54 重疊的 UK 第一列、ARG 14:06、HAW 14:16 鎖住列出。
