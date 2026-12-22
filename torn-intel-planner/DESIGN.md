@@ -81,7 +81,8 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 ## REQ-002 — 第一列
 
 - 第一列是腳本自己產生的 `uni` `:now` 航班，不讀網站候選航班裡的 `uni` `:now` 航班。
-  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法，再和 Xanax 時間取晚的。
+  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法。
+    - 從這個時間出發、Xanax 時間落在 LEAVE（含）到 BACK（不含）之間時，改用 Xanax 時間；BACK 是出發時間加兩倍 `FLIGHT_SEC.uni[ticket]`。
     - Xanax 時間每次讀取後重算計畫，第一列的出發時間和物品跟著更新。
   - 網站的 `departNotBefore` 是 Departure Planner 的 `firstDepartureNotBefore`：回到 Torn 的時間加 rest 分鐘，以及住院結束時間，兩者取晚的。
     - 兩者分別受網站 Options 的 wait for flight 與 wait for hospital 控制。
@@ -119,5 +120,6 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 價格 API 的回應格式、真實候選航班重算後的利潤、第一列通過可飛判斷。
   - 飛往 UK 途中 15:54：第一列出發時間 18:05 與網站 `departNotBefore` 相同，LEAVE 顯示 `18:05`。
   - 睡眠時段 01:00-06:00 內的 04:21：網站對第一列回 `afk-departure`，面板第一列仍顯示 `NOW`。
-  - 飛行中、最早 12:53 出發、Xanax 時間 16:35：第一列 LEAVE 顯示 `16:35`，棕色底，LEAVE 深橘色；LEAVE 在 16:35 前、BUY 在 16:35 後的 JPN 15:09、UK 15:36、15:53、16:11、HAW 16:34 都沒勾選，不列出。
+  - 飛行中、最早 12:54 出發、Xanax 時間 16:35：第一列 12:54 出發、15:26 回來，Xanax 時間在 BACK 之後，LEAVE 顯示 `12:54`，棕色底。
+  - Xanax 時間 16:35：LEAVE 在 16:35 前、BUY 在 16:35 後的 JPN 15:09、UK 15:36、15:53、16:11、HAW 16:34 都沒勾選，不列出。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。

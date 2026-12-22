@@ -388,14 +388,19 @@ test('shownRows lists every profitable in-period row when hiding is off', () => 
   assert.deepEqual(ids(shownRows(view, false)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
 });
 
-// REQ-002 #20: the first row leaves at the later of the earliest departure and the Xanax time; a past or missing Xanax time leaves it unchanged.
-test('ukDepartAt waits for the Xanax time when it comes after the earliest departure', () => {
-  assert.equal(ukDepartAt(at(13, 0), at(13, 40)), at(13, 40));
-  assert.equal(ukDepartAt(at(18, 5), at(17, 30)), at(18, 5));
-  assert.equal(ukDepartAt(at(13, 0), at(12, 10)), at(13, 0));
-  assert.equal(ukDepartAt(at(13, 0), null), at(13, 0));
-  const t = ukNowTrip(market, ukDepartAt(at(13, 0), at(13, 40)), 4560e3, 28, 'wlt', at(13, 0));
-  assert.equal(leaveText(t, at(13, 0)), '13:40');
+// REQ-002 #20: leaving at 13:00 with a 76-minute flight comes back at 15:32; the first row waits only for a Xanax time from LEAVE up to BACK.
+test('ukDepartAt waits for the Xanax time only when it falls inside the trip', () => {
+  const flight = 4560e3;
+  assert.equal(ukDepartAt(at(13, 0), at(13, 40), flight), at(13, 40));
+  assert.equal(ukDepartAt(at(13, 0), at(15, 31), flight), at(15, 31));
+  assert.equal(ukDepartAt(at(13, 0), at(15, 32), flight), at(13, 0));
+  assert.equal(ukDepartAt(at(13, 0), at(18, 0), flight), at(13, 0));
+  assert.equal(ukDepartAt(at(18, 5), at(17, 30), flight), at(18, 5));
+  assert.equal(ukDepartAt(at(13, 0), null, flight), at(13, 0));
+  const wait = ukNowTrip(market, ukDepartAt(at(13, 0), at(13, 40), flight), flight, 28, 'wlt', at(13, 0));
+  assert.equal(leaveText(wait, at(13, 0)), '13:40');
+  const go = ukNowTrip(market, ukDepartAt(at(13, 0), at(18, 0), flight), flight, 28, 'wlt', at(13, 0));
+  assert.equal(leaveText(go, at(13, 0)), 'NOW');
 });
 
 // REQ-005 #7: the Xanax time counts from LEAVE (included) up to BUY (excluded).

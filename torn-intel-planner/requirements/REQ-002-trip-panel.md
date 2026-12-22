@@ -2,7 +2,7 @@
 
 ## 情境
 
-> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。網站沒排出 UK 立即航班時也要「把NOW弄出來 = best buy + sell」。每小時利潤比 NOW 低的航班擠滿列表：使用者要「earn per hour 比 NOW 低的都不要呈現了」，「已勾選的維持顯示」，並「多做一個 button (next to `API` button) 決定是否隱藏」：頁面載入時「預設隱藏低於 now 的項目」，「讓使用者自己手動點開」。飛行中時第一列仍顯示 `NOW`：使用者要它顯示「我最快時間回城之後的下一次出發時間 (instead of NOW)」，「把 first row 的定義改為：最快出發的目標」。睡眠時段內第一列消失：使用者回報「it is not showing the line for "NOW"」，並選擇睡眠時段內第一列照樣顯示 `NOW`。Xanax CD 落在第一列的 LEAVE 和 BUY 之間時，使用者要第一列的出發時間改用「max(current time, next land in torn time, drug time)」，並「show that row in brown background color」。
+> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者也要求「list by day period」：白天時只列到下一次睡眠，睡眠中時列到下一次睡眠。分區塊的列表也不方便比較：使用者要所有航班在同一個列表、以 DEST 區分，標題顯示目前狀態（例如「Torn at 11:12」），利潤改以 $/h 比較。列表要「只顯示正收益的項目，負收益的項目自動隱藏」。只看 $/h 時看不到一趟賺多少：使用者「同時需要 profit per run 呈現出來」，例如 `$1.2m (631k/h)`。加寬後面板在手機上超出畫面：使用者要 PROFIT 和 BACK 的距離「調整到跟 BUY<->BACK 一樣」，並「把最右邊的 status (overlap/DM) 拿掉」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行，LEAVE 顯示 `NOW`」。網站沒排出 UK 立即航班時也要「把NOW弄出來 = best buy + sell」。每小時利潤比 NOW 低的航班擠滿列表：使用者要「earn per hour 比 NOW 低的都不要呈現了」，「已勾選的維持顯示」，並「多做一個 button (next to `API` button) 決定是否隱藏」：頁面載入時「預設隱藏低於 now 的項目」，「讓使用者自己手動點開」。飛行中時第一列仍顯示 `NOW`：使用者要它顯示「我最快時間回城之後的下一次出發時間 (instead of NOW)」，「把 first row 的定義改為：最快出發的目標」。睡眠時段內第一列消失：使用者回報「it is not showing the line for "NOW"」，並選擇睡眠時段內第一列照樣顯示 `NOW`。Xanax CD 和第一列的航班重疊時，使用者要第一列的出發時間是「max(current, earliest land)」，「如果 LEAVE & BACK 會跟 drug cd 重疊，則改用 drug cd time」，並「show that row in brown background color」。
 
 ## 行為
 
@@ -50,13 +50,15 @@
 ### 第一列
 
 20. 面板第一列是 UK 最快出發的航班。
-    - 出發時間是現在、下一次出發時間、Xanax 時間三者中最晚的一個。
+    - 出發時間是現在和下一次出發時間中晚的一個。
       - 下一次出發時間是飛行中或人在國外時，最快回到 Torn 之後的出發時間。
       - 下一次出發時間和 Departure Planner 的最早出發時間相同，例如回到 Torn 的時間加上 rest。
+    - 從這個時間出發、Xanax 時間落在 LEAVE（含）到 BACK（不含）之間時，出發時間改為 Xanax 時間。
+      - 例如人在 Torn、現在 13:00、13:00 出發 15:32 回來、Xanax 時間 13:40 時，LEAVE 顯示 `13:40`。
+      - 例如人在 Torn、現在 13:00、13:00 出發 15:32 回來、Xanax 時間 18:00 時，LEAVE 顯示 `NOW`。
     - 出發時間是現在時，LEAVE 顯示 `NOW`。
     - 出發時間晚於現在時，LEAVE 顯示該時間。
       - 例如飛往 UK、最早 18:05 出發、Xanax 時間 17:30 時，LEAVE 顯示 `18:05`。
-      - 例如人在 Torn、現在 13:00、Xanax 時間 13:40 時，LEAVE 顯示 `13:40`。
     - 第一列一律以棕色底顯示。
     - 不限釘選的物品和網站篩選：物品是該時間出發、抵達時還買得到的 UK 物品中，buy earning 加 sell earning 最高的一個，例如 Heather。
     - 第一列不受睡眠時段限制。

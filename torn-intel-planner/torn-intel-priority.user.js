@@ -67,8 +67,9 @@
   const belowNow = (c, now) => now !== null && perHour(c) < perHour(now);
   // The Xanax time falls from LEAVE up to, but not including, BUY.
   const xanaxBeforeBuy = (c, xanaxAt) => xanaxAt !== null && c.departAt <= xanaxAt && xanaxAt < c.buyAt;
-  // The first row leaves at the later of the earliest departure and the Xanax time.
-  const ukDepartAt = (departFrom, xanaxAt) => (xanaxAt === null ? departFrom : Math.max(departFrom, xanaxAt));
+  // The first row leaves at the earliest departure, or at the Xanax time when it falls from LEAVE up to, but not including, BACK.
+  const ukDepartAt = (departFrom, xanaxAt, flightMs) =>
+    xanaxAt !== null && departFrom <= xanaxAt && xanaxAt < departFrom + 2 * flightMs ? xanaxAt : departFrom;
   // Listed rows: profitable and in period, the first row in any period.
   // With hideBelowNow, rows earning less per hour than the first row drop out unless checked.
   // Rows with the Xanax time between LEAVE and BUY drop out unless checked or first.
@@ -273,9 +274,9 @@
     if (candidates.length === 0) return planDay(args);
     const ticket = candidates[0].ticket;
     const flightSec = FLIGHT_SEC.uni[ticket];
-    const ukDepart = state.departFrom === null ? null : ukDepartAt(state.departFrom, state.drugReadyAt);
+    const ukDepart = flightSec && state.departFrom !== null ? ukDepartAt(state.departFrom, state.drugReadyAt, 1000 * flightSec) : null;
     const ukNow =
-      market && flightSec && ukDepart !== null
+      market && ukDepart !== null
         ? ukNowTrip(market, ukDepart, 1000 * flightSec, state.carry * state.carryMultiplierAt(ukDepart), ticket, Date.now())
         : null;
     const listed = ukNow ? [...candidates, ukNow] : candidates;

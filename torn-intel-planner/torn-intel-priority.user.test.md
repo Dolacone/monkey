@@ -38,7 +38,7 @@ Run with `node --test` in this folder.
 - `shownRows`（REQ-002 條件 9、13、21、22）：隱藏開啟時，846k/h 的 NOW 旁邊 JPN 839k/h 和 HAW 不列出，NOW 和同為 846k/h 的 UK 航班列出；已勾選的 HAW 照樣列出；隱藏關閉時列出範圍內所有賺錢的航班。
   - REQ-005 條件 7：Xanax 13:40 時，13:32 出發、15:26 購買的 JPN 沒勾選就不列出，勾選後照樣列出；13:40 等 Xanax 出發的第一列、13:40 購買的 HAW 照樣列出；沒有 Xanax 時間時全部列出。
   - REQ-002 條件 20：第一列等 Xanax 到 23:30 出發，晚於 23:00 的睡眠開始也照樣列出，範圍外的其他航班不列出。
-- `ukDepartAt`（REQ-002 條件 20）：最早 13:00 出發、Xanax 13:40 時，第一列 13:40 出發，LEAVE 顯示 `13:40`；最早 18:05、Xanax 17:30 時維持 18:05；Xanax 時間已過或沒有時不變。
+- `ukDepartAt`（REQ-002 條件 20）：13:00 出發、15:32 回來時，Xanax 13:40 或 15:31 改為等 Xanax 出發，LEAVE 顯示 `13:40`；Xanax 15:32 或 18:00 時照樣 13:00 出發，LEAVE 顯示 `NOW`；最早 18:05、Xanax 17:30 時維持 18:05；沒有 Xanax 時間時不變。
 - `xanaxBeforeBuy`（REQ-005 條件 7）：Xanax 時間等於 LEAVE 時算，等於 BUY 時不算。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。
