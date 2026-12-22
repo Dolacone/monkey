@@ -170,12 +170,12 @@
     if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
     return trip;
   };
-  // The UK earliest flight: leaves at departAt and buys the UK item with the highest buy earning among those left on the shelf at arrival.
+  // The UK earliest flight: leaves at departAt and buys the pinned UK item with the highest buy earning among those left on the shelf at arrival.
   // Stock at arrival = stock now minus drainPerMin from now until arrival; restocks before arrival are not counted.
-  const ukNowTrip = (market, departAt, flightMs, carry, ticket, now) => {
+  const ukNowTrip = (market, departAt, flightMs, carry, ticket, now, pins) => {
     const drainMin = (departAt + flightMs - now) / 60e3;
     const best = (market.shop.uni ?? [])
-      .filter((i) => market.bazaar[i.itemId] > 0)
+      .filter((i) => market.bazaar[i.itemId] > 0 && isPinned(pins, { country: "uni", itemId: i.itemId }))
       .map((i) => ({
         ...i,
         units: Math.max(0, Math.min(carry, Math.floor(i.quantity - i.drainPerMin * drainMin))),
@@ -321,7 +321,7 @@
     const ukDepart = flightSec && state.departFrom !== null ? ukDepartAt(state.departFrom, state.drugReadyAt, 1000 * flightSec) : null;
     const ukNow =
       market && ukDepart !== null
-        ? ukNowTrip(market, ukDepart, 1000 * flightSec, state.carry * state.carryMultiplierAt(ukDepart), ticket, Date.now())
+        ? ukNowTrip(market, ukDepart, 1000 * flightSec, state.carry * state.carryMultiplierAt(ukDepart), ticket, Date.now(), pins)
         : null;
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);

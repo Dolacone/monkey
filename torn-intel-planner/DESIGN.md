@@ -88,7 +88,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 飛行時間取 `FLIGHT_SEC.uni[ticket]`，`ticket` 取第一個釘選航班的票種。
 - 第一列不受列表範圍（下一次睡眠開始）限制，等 Xanax 時間出發時可以晚於範圍結束。
 - 棕色底是 `.row.first` 的 class，和 DM 的藍底、紅底分開。
-- 物品從 `/api/foreign-stock/live` 的 UK 全部物品挑，不經網站篩選。
+- 物品從 `/api/foreign-stock/live` 的 UK 物品中，國家 `uni` 的釘選物品挑，不經網站篩選。
   - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 現在到抵達的分鐘，和網站估算貨架存量的消耗率同一來源。
   - 抵達前的補貨不計入。
   - 買的數量 = min(攜帶量, 抵達時庫存)，取 buy earning 總額最高的物品。

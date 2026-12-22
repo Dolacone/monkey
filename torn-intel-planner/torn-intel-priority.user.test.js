@@ -188,6 +188,7 @@ const market = {
     arg: [{ itemId: 196, cost: 9000 }],
   },
 };
+const ukPins = [267, 268, 1246].map((itemId) => ({ country: 'uni', itemId }));
 const flight = (country, itemId, unitCost, units, extra = {}) => ({
   id: `${country}:${itemId}:0`, country, itemId, units, cashRequired: unitCost * units, profit: 1, expectedProfit: 1, expectedUnits: units, ...extra,
 });
@@ -342,9 +343,9 @@ test('canFly lets only the first row through the sleep-window reasons', () => {
   assert.equal(canFly(other, undefined), true);
 });
 
-// REQ-002 #19: the UK NOW trip exists without any site immediate flight; it buys the UK item with the best buy earning, whatever the pins or site filters.
+// REQ-002 #19: the UK NOW trip exists without any site immediate flight; it buys the pinned UK item with the best buy earning.
 test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
-  const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34));
+  const t = ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34), ukPins);
   assert.equal(t.id, 'uni:267:now');
   assert.equal(t.itemName, 'Heather');
   assert.equal(t.units, 28);
@@ -356,8 +357,8 @@ test('ukNowTrip buys the best UK item and adds the Xanax sale', () => {
 // REQ-008 #3: the first row's restock task uses the bought item's next restock time from torn-intel's live stock.
 test('ukNowTrip carries the bought item restock time', () => {
   const restocking = { ...market, shop: { uni: market.shop.uni.map((i) => (i.itemId === 267 ? { ...i, restockAt: at(17, 9) } : i)) } };
-  assert.equal(ukNowTrip(restocking, at(12, 34), 4560e3, 28, 'wlt', at(12, 34)).nextRestockAt, at(17, 9));
-  assert.equal(ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34)).nextRestockAt, null);
+  assert.equal(ukNowTrip(restocking, at(12, 34), 4560e3, 28, 'wlt', at(12, 34), ukPins).nextRestockAt, at(17, 9));
+  assert.equal(ukNowTrip(market, at(12, 34), 4560e3, 28, 'wlt', at(12, 34), ukPins).nextRestockAt, null);
 });
 
 // REQ-002 #19: only items still on the shelf at arrival count; Heather in stock now but drained within the 76-minute flight loses to Inkwell.
@@ -371,7 +372,7 @@ test('ukNowTrip skips an item that sells out before arrival and buys only what i
       ],
     },
   };
-  const t = ukNowTrip(drained, at(12, 0), 4560e3, 28, 'wlt', at(12, 0));
+  const t = ukNowTrip(drained, at(12, 0), 4560e3, 28, 'wlt', at(12, 0), ukPins);
   assert.equal(t.itemName, 'Inkwell');
   assert.equal(t.units, 2);
   assert.equal(t.profit, (11000 - 380) * 2 + (858986 - 815000) * 28);
@@ -388,8 +389,8 @@ test('ukNowTrip counts the drain from now until arrival when the flight leaves l
       ],
     },
   };
-  assert.equal(ukNowTrip(slow, at(15, 49), 4560e3, 28, 'wlt', at(15, 49)).itemName, 'Heather');
-  const later = ukNowTrip(slow, at(18, 5), 4560e3, 28, 'wlt', at(15, 49));
+  assert.equal(ukNowTrip(slow, at(15, 49), 4560e3, 28, 'wlt', at(15, 49), ukPins).itemName, 'Heather');
+  const later = ukNowTrip(slow, at(18, 5), 4560e3, 28, 'wlt', at(15, 49), ukPins);
   assert.equal(later.itemName, 'Inkwell');
   assert.equal(later.departAt, at(18, 5));
 });
@@ -397,7 +398,7 @@ test('ukNowTrip counts the drain from now until arrival when the flight leaves l
 // REQ-002 #19: with nothing left to buy at arrival, the NOW row still exists and carries Xanax out.
 test('ukNowTrip keeps the NOW row with the sell earning only when nothing is left to buy', () => {
   const empty = { ...market, shop: { uni: [{ itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 0, drainPerMin: 76.7 }] } };
-  const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt', at(12, 0));
+  const t = ukNowTrip(empty, at(12, 0), 4560e3, 28, 'wlt', at(12, 0), ukPins);
   assert.equal(t.units, 0);
   assert.equal(t.profit, (858986 - 815000) * 28);
   assert.equal(leaveText(t, at(12, 0)), 'NOW');
@@ -437,6 +438,30 @@ test('shownRows lists every profitable in-period row when hiding is off', () => 
   assert.deepEqual(ids(shownRows(view, false)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
 });
 
+// REQ-002 #19: the first row buys only UK pinned items; an unpinned item still in stock (Ketamine) is not bought when every pinned item sells out before arrival.
+test('ukNowTrip buys only pinned UK items', () => {
+  const ketamine = {
+    ...market,
+    bazaar: { ...market.bazaar, 266: 29300, 198: 55000 },
+    shop: {
+      uni: [
+        { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 1990, drainPerMin: 44.5 },
+        { itemId: 267, itemName: 'Heather', cost: 5000, quantity: 3741, drainPerMin: 22.5 },
+        { itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 1337, drainPerMin: 53.3 },
+        { itemId: 198, itemName: 'Ketamine', cost: 53168, quantity: 959, drainPerMin: 2.4 },
+      ],
+    },
+  };
+  const pinned = [266, 267, 268].map((itemId) => ({ country: 'uni', itemId }));
+  const t = ukNowTrip(ketamine, at(16, 35), 4560e3, 28, 'wlt', at(14, 13), pinned);
+  assert.equal(t.units, 0);
+  assert.equal(t.itemId, null);
+  assert.equal(buyText(t), 'N/A');
+  assert.equal(t.profit, (858986 - 815000) * 28);
+  assert.equal(ukNowTrip(ketamine, at(16, 35), 4560e3, 28, 'wlt', at(14, 13), [...pinned, { country: 'uni', itemId: 198 }]).itemName, 'Ketamine');
+  assert.equal(ukNowTrip(ketamine, at(16, 35), 4560e3, 28, 'wlt', at(14, 13), [{ country: 'jap', itemId: 198 }]).units, 0);
+});
+
 // REQ-002 #19: leaving at 13:00 with a 76-minute flight comes back at 15:32; the first row waits only for a Xanax time from LEAVE up to BACK.
 test('ukDepartAt waits for the Xanax time only when it falls inside the trip', () => {
   const flight = 4560e3;
@@ -446,9 +471,9 @@ test('ukDepartAt waits for the Xanax time only when it falls inside the trip', (
   assert.equal(ukDepartAt(at(13, 0), at(18, 0), flight), at(13, 0));
   assert.equal(ukDepartAt(at(18, 5), at(17, 30), flight), at(18, 5));
   assert.equal(ukDepartAt(at(13, 0), null, flight), at(13, 0));
-  const wait = ukNowTrip(market, ukDepartAt(at(13, 0), at(13, 40), flight), flight, 28, 'wlt', at(13, 0));
+  const wait = ukNowTrip(market, ukDepartAt(at(13, 0), at(13, 40), flight), flight, 28, 'wlt', at(13, 0), ukPins);
   assert.equal(leaveText(wait, at(13, 0)), '13:40');
-  const go = ukNowTrip(market, ukDepartAt(at(13, 0), at(18, 0), flight), flight, 28, 'wlt', at(13, 0));
+  const go = ukNowTrip(market, ukDepartAt(at(13, 0), at(18, 0), flight), flight, 28, 'wlt', at(13, 0), ukPins);
   assert.equal(leaveText(go, at(13, 0)), 'NOW');
 });
 

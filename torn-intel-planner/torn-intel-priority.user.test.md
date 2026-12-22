@@ -25,7 +25,8 @@ Run with `node --test` in this folder.
   - 目的地沒有賺錢的 Black Market 物品時，只有 buy earning。
   - 網站原本的利潤被取代。
   - 買的物品沒有 bazaar 價時沿用網站的 buy 利潤，價格還沒讀到時航班不變。
-- `ukNowTrip`（REQ-002 條件 19）：網站沒有 UK 候選航班也產生第一列；挑抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
+- `ukNowTrip`（REQ-002 條件 19）：網站沒有 UK 候選航班也產生第一列；挑 UK 釘選物品中抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
+  - 釘選的 Nessie Plushie、Heather、Red Fox Plushie 抵達前都賣完時，有庫存但沒釘選的 Ketamine 不買，BUY 顯示 `N/A`；Ketamine 釘選在 UK 時才買，釘選在其他國家不算。
   - 晚出發時，庫存消耗從現在算到抵達：Heather 撐得過 76 分鐘的飛行，撐不過等 2 小時 16 分鐘再飛，改挑 Inkwell。
   - REQ-008 條件 3：帶上買的物品的補貨時間，物品沒有補貨時間時是 `null`。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
