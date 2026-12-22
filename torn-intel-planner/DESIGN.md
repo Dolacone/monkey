@@ -120,7 +120,14 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 網站把加入的航班存在 `/api/ui-prefs` 的 `dp_added_trips`，格式是 `[country, itemId, restockAt, intervalMin]`。
   - 網站把它解析成航班，放進 `planDay` 的 `pinned`。
   - 網站自己把值存到伺服器和 `localStorage` 的 `uipref_dp_added_trips`。
-- 網站計畫寫入補丁包裝網站的 `usePref`，記下 `dp_added_trips` 最近一次 render 的 `setValue`。
+- 加入的航班互相重疊時，網站保留較晚加入的一趟，另一趟不放進 `pinned`，但 slot 仍在 `dp_added_trips`。
+  - `leftOutTrips` 用 slot 和網站候選航班比對補貨週期，找回被排除的那趟和它的新時間，只收和網站計畫重疊的。
+  - 找回的航班只加入面板，不加入交給 `planDay` 的 `pinned`；取消另一趟後，網站自己把它排回計畫。
+  - 補貨時間早於下次可出發時間的 slot 是已經飛過的航班，不比對。
+  - 被網站篩選排除的物品不在候選航班裡，找不回來。
+- 勾選的第一列以勾選當下的出發和回程時間判斷衝突。
+- footer 的衝突訊息取代 `Site timeline follows within a minute.`；其他訊息照樣顯示。
+- 網站計畫寫入補丁包裝網站的 `usePref`，記下 `dp_added_trips` 最近一次 render 的 `value` 和 `setValue`。
   - 網站的 export 物件載入後凍結，只能在 `document-start` 包裝。
 - 第一列以外的航班，勾選時把 slot 加入 `dp_added_trips`，取消時移除同一補貨週期的 slot。
   - 腳本不寫 `dp_removed_trips`：網站把其中的 slot 從候選排除，這趟就不會再出現在面板。
@@ -134,7 +141,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
@@ -151,3 +158,4 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
     - 勾選第一列 UK 16:35：沒有寫 `dp_added_trips`，沒有 DM 請求；建 `16:35 Torn United Kingdom` 和 `14:23 Torn restock`，content 帶 `uni`、198、出發時間。取消勾選：GET inbox，只刪這兩個 task。
     - 取消網站計畫的 HAW 17:24：送兩次 `plan-alerts` 取消 DM，GET inbox，刪除另一個瀏覽器建的同補貨週期 task，`dp_added_trips` 寫出移除 18:02 的 slot；沒有 `tiPriority` 前綴的 task 保留。
     - 釘選清空時：`planDay` 結果只有網站計畫的 HAW 17:24 和 JPN 19:37，面板只列這兩趟，沒有第一列。
+  - 在 iframe 載入這一版（寫入都攔下），`dp_added_trips` 換成 HAW 22:57（slot 存 22:32）和 JPN 23:36：兩趟都亮紅底、可取消，footer 顯示 `JPN 21:34 overlaps HAW 21:54. Uncheck one.`；取消 JPN 後 HAW 回到網站計畫並恢復藍底。

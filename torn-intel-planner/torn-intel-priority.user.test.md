@@ -46,6 +46,8 @@ Run with `node --test` in this folder.
 - `ukDepartAt`（REQ-002 條件 19）：13:00 出發、15:32 回來時，Xanax 13:40 或 15:31 改為等 Xanax 出發，LEAVE 顯示 `13:40`；Xanax 15:32 或 18:00 時照樣 13:00 出發，LEAVE 顯示 `NOW`；最早 18:05、Xanax 17:30 時維持 18:05；沒有 Xanax 時間時不變。
 - `xanaxBeforeBuy`（REQ-005 條件 7）：Xanax 時間等於 LEAVE 時算，等於 BUY 時不算。
 - `withSlot`（REQ-003 條件 3、4）：勾選時加入 `[country, itemId, restockAt, intervalMin]`，同一補貨週期（相差不到半個補貨間隔）的舊 slot 被取代；取消時只移除同週期的 slot，同物品的下一週期和其他物品保留。
+- `leftOutTrips`（REQ-003 條件 10、11）：HAW 補貨從 18:00 變成 18:40、和 JPN 重疊而被網站排除時，以新的時間找回 HAW；不重疊、已在網站計畫、補貨早於下次可出發時間時都不算衝突，rest 時間算進重疊。
+- `conflictPairs` 與 `conflictText`（REQ-003 條件 10）：衝突的兩趟依 LEAVE 排序，顯示 `HAW 17:37 overlaps JPN 19:13. Uncheck one.`。
 - `firstRowChecked`（REQ-003 條件 5）：13:00 勾選、15:32 回來的第一列，13:40 或換了物品的 14:00 第一列仍是勾選；15:32 以後出發的第一列、沒有勾選、其他國家的列都不是。
 - `withoutKeptFree`（REQ-002 條件 9）：只移除和 kept free 完全相同的 busy 時段，其他 busy 保留。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。

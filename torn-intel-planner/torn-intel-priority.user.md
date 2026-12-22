@@ -34,7 +34,7 @@
 | `249186.X` | planDay(args) | 排程補丁 |
 | `249186.T` | buildCandidates(sources, opts) | 記錄攜帶量與提早抵達設定 |
 | `249186.p` | checkTrips(trips, args, busy) | 可飛判斷補丁 |
-| `396814.p` | usePref(key, fallback, validate) | 網站計畫寫入補丁：記下 `dp_added_trips` 的 `setValue` |
+| `396814.p` | usePref(key, fallback, validate) | 網站計畫寫入補丁：記下 `dp_added_trips` 的 `value` 和 `setValue` |
 
 - 腳本只替換格式為 `[名稱, 0, 函式]` 的 export 項目。
 - 補丁名稱對應 `requirements/GLOSSARY.md`。

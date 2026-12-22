@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -598,4 +598,34 @@ test('withoutKeptFree drops only the kept-free windows', () => {
   assert.deepEqual(withoutKeptFree([away, { ...keptFree }], [keptFree]), [away]);
   assert.deepEqual(withoutKeptFree([away], []), [away]);
   assert.deepEqual(withoutKeptFree([{ startAt: at(15, 9), endAt: at(19, 0) }], [keptFree]), [{ startAt: at(15, 9), endAt: at(19, 0) }]);
+});
+
+// REQ-003 #10: HAW was checked for the 18:00 restock, which moved to 18:40; the site then keeps only the overlapping JPN trip.
+const hawSlot = ['haw', 1485, at(18, 0), 96];
+const japSlot = ['jap', 206, at(21, 0), 300];
+const restockTrip = (id, country, itemId, leave, restock, back) => ({ ...trip(country, itemId, leave, back, 1e6), id, buyAt: restock, restockAt: restock });
+const hawMoved = restockTrip('haw:1485:0', 'haw', 1485, at(17, 37), at(18, 40), at(19, 43));
+const hawNext = restockTrip('haw:1485:1', 'haw', 1485, at(19, 13), at(20, 16), at(21, 19));
+const japTrip = restockTrip('jap:206:0', 'jap', 206, at(19, 13), at(21, 0), at(22, 47));
+const left = (planned, candidates, departFrom = at(15, 0), rest = 0) =>
+  leftOutTrips([hawSlot, japSlot], planned, candidates, departFrom, rest).map((t) => t.id);
+
+test('leftOutTrips finds the added trip the site dropped for an overlap, at its new time', () => {
+  assert.deepEqual(left([japTrip], [hawMoved, hawNext, japTrip]), ['haw:1485:0']);
+  assert.deepEqual(leftOutTrips(undefined, [japTrip], [hawMoved], at(15, 0), 0), []);
+});
+
+test('leftOutTrips ignores trips that are planned, do not overlap, or were already flown', () => {
+  assert.deepEqual(left([hawMoved, japTrip], [hawMoved, japTrip]), []);
+  const hawOnTime = restockTrip('haw:1485:0', 'haw', 1485, at(16, 57), at(18, 0), at(19, 3));
+  assert.deepEqual(left([japTrip], [hawOnTime, japTrip]), []);
+  assert.deepEqual(left([japTrip], [hawOnTime, japTrip], at(15, 0), 15 * 60e3), ['haw:1485:0']);
+  assert.deepEqual(left([japTrip], [hawMoved, japTrip], at(18, 30)), []);
+  assert.deepEqual(left([{ ...japTrip, itemId: 0 }], [hawMoved]), []);
+});
+
+test('conflictPairs and conflictText name both trips, the earlier LEAVE first', () => {
+  const [pair] = conflictPairs([hawMoved], [japTrip], 0);
+  assert.equal(conflictText(pair, at(15, 0)), 'HAW 17:37 overlaps JPN 19:13. Uncheck one.');
+  assert.deepEqual(conflictPairs([japTrip], [hawMoved], 0), [pair]);
 });

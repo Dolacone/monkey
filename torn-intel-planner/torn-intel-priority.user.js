@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.5.13
+// @version      1.5.14
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -32,6 +32,7 @@
   // Values earlier versions kept in this browser.
   const LEGACY_LOCAL_KEYS = ["tiPrioritySelection", "tiPriorityTickTickTasks"];
   const LEGACY_GM_KEYS = ["tickTickKeyBad"];
+  const TIMELINE_NOTE = "Site timeline follows within a minute.";
   const TASK_TAG = "tiPriority";
   const DM_KINDS = ["leave", "restock"];
   const XANAX_ID = 206;
@@ -71,6 +72,26 @@
     );
     return on ? [...rest, [c.country, c.itemId, Math.round(c.restockAt), c.intervalMin ?? null]] : rest;
   };
+  const overlaps = (a, b, restMs) => a.departAt < b.returnAt + restMs && b.departAt - restMs < a.returnAt;
+  // Trips on the site's added list that the site left out of its plan because they overlap a planned flight, at their current times.
+  // A slot whose restock is before the next possible departure is a flight already flown.
+  const leftOutTrips = (raw, planned, candidates, departFrom, restMs) => {
+    const flights = planned.filter((t) => t.itemId > 0);
+    const out = [];
+    for (const [country, itemId, restockAt, intervalMin] of Array.isArray(raw) ? raw : []) {
+      const gap = (t) => Math.abs((t.restockAt ?? t.buyAt) - restockAt);
+      const matches = (t) =>
+        t.country === country && t.itemId === itemId && sameCycle(t.restockAt ?? t.buyAt, restockAt, t.intervalMin ?? intervalMin);
+      if (restockAt < departFrom || flights.some(matches)) continue;
+      const trip = candidates
+        .filter(matches)
+        .reduce((best, t) => (best === null || gap(t) < gap(best) || (gap(t) === gap(best) && t.profit > best.profit) ? t : best), null);
+      if (trip && flights.some((t) => overlaps(trip, t, restMs)) && ![...flights, ...out].some((t) => t.id === trip.id)) out.push(trip);
+    }
+    return out;
+  };
+  const conflictPairs = (leftOut, planned, restMs) =>
+    leftOut.flatMap((a) => planned.filter((t) => t.itemId > 0 && overlaps(a, t, restMs)).map((t) => (byLeaveThenBack(a, t) <= 0 ? [a, t] : [t, a])));
   // The first row (the UK earliest flight) comes first; the other rows follow LEAVE, then BACK.
   const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
   const SLEEP_REASONS = new Set(["afk-departure", "afk-purchase"]);
@@ -126,6 +147,8 @@
   };
   // The first row shows NOW when it leaves at the plan's window start.
   const leaveText = (c, windowStart) => (isUkNow(c) && c.departAt <= windowStart ? "NOW" : hm(c.departAt));
+  const conflictText = ([a, b], windowStart) =>
+    `${destOf(a.country)} ${leaveText(a, windowStart)} overlaps ${destOf(b.country)} ${leaveText(b, windowStart)}. Uncheck one.`;
   // The first row with nothing to buy at landing shows N/A.
   const buyText = (c) => (isUkNow(c) && !(c.units > 0) ? "N/A" : hm(c.buyAt));
   // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now, drain per minute and restock time; blackMarket: the Black Market part of shop.
@@ -260,7 +283,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -341,19 +364,30 @@
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
     // Flights on the site plan are rows too; overlaps with them lock rows instead of hiding them.
-    const added = fixed.filter((t) => t.itemId > 0 && !listed.some((c) => c.id === t.id)).map(earn);
+    const leftOut = leftOutTrips(
+      state.prefs[ADDED_PREF]?.value, fixed, args.candidates.filter((c) => !isUkNow(c)), state.departFrom ?? args.windowStart, restMs,
+    );
+    const plan = [...fixed, ...leftOut];
+    const added = plan.filter((t) => t.itemId > 0 && !listed.some((c) => c.id === t.id)).map(earn);
     const rows = [...listed, ...added];
     const reasons = state.checkTrips ? state.checkTrips(rows, args, withoutKeptFree(args.busy ?? [], loadKeptFree())) : new Map();
-    const inPlan = (c) => fixed.some((t) => t.id === c.id);
+    const inPlan = (c) => plan.some((t) => t.id === c.id);
     const feasible = rows.filter((c) => inPlan(c) || canFly(c, reasons.get(c.id))).sort(byListOrder);
-    const overlapsPlan = (c) => fixed.some((t) => c.departAt < t.returnAt + restMs && t.departAt - restMs < c.returnAt);
-    const firstPinned = feasible.filter((c) => firstRowChecked(state.checkedFirst, c) && !overlapsPlan(c));
+    const overlapsPlan = (c) => plan.some((t) => overlaps(c, t, restMs));
+    const firstChecked = feasible.filter((c) => firstRowChecked(state.checkedFirst, c));
+    const firstPinned = firstChecked.filter((c) => !overlapsPlan(c));
+    // The checked first row conflicts when the flight as checked overlaps a planned flight.
+    const firstPairs = firstChecked.flatMap((c) =>
+      fixed.filter((t) => t.itemId > 0 && overlaps(state.checkedFirst, t, restMs)).map((t) => (byLeaveThenBack(c, t) <= 0 ? [c, t] : [t, c])),
+    );
+    const conflicts = [...firstPairs, ...conflictPairs(leftOut, fixed, restMs)];
     const result = planDay({ ...args, objective: "profit", candidates: [], pinned: [...fixed, ...firstPinned] });
     const sleepStarts = (args.afk ?? []).map((a) => a.startAt).filter((at) => at > args.windowStart);
     const periodEnd = sleepStarts.length ? Math.min(...sleepStarts) : null;
     const firstView = state.view === null;
-    const chosen = result.trips.map((t) => feasible.find((c) => c.id === t.id)).filter(Boolean);
-    state.view = { feasible, chosen, fixed, restMs, periodEnd, hidden: candidates.length === 0 && added.length === 0 };
+    const chosenIds = new Set([...result.trips, ...leftOut, ...firstPairs.flat()].map((t) => t.id));
+    const chosen = feasible.filter((c) => chosenIds.has(c.id));
+    state.view = { feasible, chosen, fixed: plan, conflicts, restMs, periodEnd, hidden: candidates.length === 0 && added.length === 0 };
     if (firstView) {
       refreshMarket();
       loadLeadMinutes();
@@ -425,7 +459,7 @@
       }
       await addTripTasks(trip);
     }
-    state.message ||= "Site timeline follows within a minute.";
+    state.message ||= TIMELINE_NOTE;
     state.busy = false;
     render();
   };
@@ -667,6 +701,8 @@
     .row.dm-on { background: rgba(37, 99, 235, .25); border-color: #3b82f6; }
     .row.dm-failed { background: rgba(220, 38, 38, .22); border-color: #ef4444; }
     .row.first { background: rgba(120, 53, 15, .45); border-color: #92400e; }
+    .row.conflict { background: rgba(255, 30, 30, .7); border-color: #ff6b6b; }
+    .row.conflict span { color: #fff; }
     label, .cols { display: grid; grid-template-columns: 16px 32px repeat(3, 38px); align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
     label { cursor: pointer; }
     .dest { color: #cbd5e1; font-weight: 600; }
@@ -695,13 +731,14 @@
 
   const conflictOf = (c, view) =>
     [...view.chosen, ...view.fixed].find(
-      (t) => t.id !== c.id && c.departAt < t.returnAt + view.restMs && t.departAt - view.restMs < c.returnAt,
+      (t) => t.id !== c.id && overlaps(c, t, view.restMs),
     ) ?? null;
 
   const rowHtml = (c, view) => {
     const selected = view.chosen.some((t) => t.id === c.id);
     const clash = selected ? null : conflictOf(c, view);
-    const tone = selected ? dmTone(armedKindsOf(c).length, state.dmFailed.has(c.id)) : "";
+    const inConflict = view.conflicts.some((pair) => pair.some((t) => t.id === c.id));
+    const tone = inConflict ? "conflict" : selected ? dmTone(armedKindsOf(c).length, state.dmFailed.has(c.id)) : "";
     const xanaxAt = state.drugReadyAt;
     const leaveTone = xanaxBeforeBuy(c, xanaxAt) ? ' class="xan"' : "";
     const backClasses = [
@@ -748,6 +785,8 @@
   const panelHtml = (view) => {
     const listed = view.chosen.filter((t) => inPeriod(t, view));
     const total = listed.reduce((sum, t) => sum + t.profit, 0);
+    const conflictNotes = view.conflicts.map((pair) => conflictText(pair, state.windowStart));
+    const notes = [...conflictNotes, ...(state.message && !(conflictNotes.length && state.message === TIMELINE_NOTE) ? [state.message] : [])];
     return `<div class="panel${state.collapsed ? " collapsed" : ""}">
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
@@ -762,7 +801,7 @@
       <footer>
         <div>${footerText(listed.length, total, withXanaxPrice(state.market, state.xanaxPrice))}</div>
         <div class="hint">DM = Discord leave DM ${state.leadMinutes}m before leave + restock DM</div>
-        ${state.message ? `<div class="msg">${state.message}</div>` : ""}
+        ${notes.map((note) => `<div class="msg">${note}</div>`).join("")}
       </footer>
     </div>`;
   };
