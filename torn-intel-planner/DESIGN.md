@@ -81,11 +81,14 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 ## REQ-002 — 第一列
 
 - 第一列是腳本自己產生的 `uni` `:now` 航班，不讀網站候選航班裡的 `uni` `:now` 航班。
-  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法。
+  - 出發時間是 `buildCandidates` 參數的 `max(windowStart, departNotBefore)`，和網站立即航班的出發時間同一算法，再和 Xanax 時間取晚的。
+    - Xanax 時間每次讀取後重算計畫，第一列的出發時間和物品跟著更新。
   - 網站的 `departNotBefore` 是 Departure Planner 的 `firstDepartureNotBefore`：回到 Torn 的時間加 rest 分鐘，以及住院結束時間，兩者取晚的。
     - 兩者分別受網站 Options 的 wait for flight 與 wait for hospital 控制。
   - 出發時間不晚於 `windowStart` 時，LEAVE 顯示 `NOW`；否則顯示出發時刻。
   - 飛行時間取 `FLIGHT_SEC.uni[ticket]`，`ticket` 取第一個釘選航班的票種。
+- 第一列不受列表範圍（下一次睡眠開始）限制，等 Xanax 時間出發時可以晚於範圍結束。
+- 棕色底是 `.row.first` 的 class，和 DM 的藍底、紅底分開。
 - 物品從 `/api/foreign-stock/live` 的 UK 全部物品挑，不經網站篩選。
   - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 現在到抵達的分鐘，和網站估算貨架存量的消耗率同一來源。
   - 抵達前的補貨不計入。
@@ -102,13 +105,19 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 隱藏開關存在頁面記憶體，重新整理後回到開啟。
 - 隱藏只影響面板列表，不影響網站計畫和 footer。
 
+## REQ-005 — 隱藏 LEAVE 到 BUY 之間有 Xanax 時間的航班
+
+- 只影響面板列表，不影響網站計畫和 footer。
+- LEAVE 的深橘色和隱藏共用同一個判斷 `xanaxBeforeBuy`，範圍是 LEAVE（含）到 BUY（不含）。
+
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
   - 價格 API 的回應格式、真實候選航班重算後的利潤、第一列通過可飛判斷。
   - 飛往 UK 途中 15:54：第一列出發時間 18:05 與網站 `departNotBefore` 相同，LEAVE 顯示 `18:05`。
   - 睡眠時段 01:00-06:00 內的 04:21：網站對第一列回 `afk-departure`，面板第一列仍顯示 `NOW`。
+  - 飛行中、最早 12:53 出發、Xanax 時間 16:35：第一列 LEAVE 顯示 `16:35`，棕色底，LEAVE 深橘色；LEAVE 在 16:35 前、BUY 在 16:35 後的 JPN 15:09、UK 15:36、15:53、16:11、HAW 16:34 都沒勾選，不列出。
   - TickTick task 的建立與刪除、API 按鈕與 API key 儲存。

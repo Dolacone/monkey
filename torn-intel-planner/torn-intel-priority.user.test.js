@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -388,3 +388,48 @@ test('shownRows lists every profitable in-period row when hiding is off', () => 
   assert.deepEqual(ids(shownRows(view, false)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
 });
 
+// REQ-002 #20: the first row leaves at the later of the earliest departure and the Xanax time; a past or missing Xanax time leaves it unchanged.
+test('ukDepartAt waits for the Xanax time when it comes after the earliest departure', () => {
+  assert.equal(ukDepartAt(at(13, 0), at(13, 40)), at(13, 40));
+  assert.equal(ukDepartAt(at(18, 5), at(17, 30)), at(18, 5));
+  assert.equal(ukDepartAt(at(13, 0), at(12, 10)), at(13, 0));
+  assert.equal(ukDepartAt(at(13, 0), null), at(13, 0));
+  const t = ukNowTrip(market, ukDepartAt(at(13, 0), at(13, 40)), 4560e3, 28, 'wlt', at(13, 0));
+  assert.equal(leaveText(t, at(13, 0)), '13:40');
+});
+
+// REQ-005 #7: the Xanax time counts from LEAVE (included) up to BUY (excluded).
+test('xanaxBeforeBuy covers LEAVE up to, but not including, BUY', () => {
+  const c = { departAt: at(13, 32), buyAt: at(15, 26) };
+  assert.equal(xanaxBeforeBuy(c, at(13, 32)), true);
+  assert.equal(xanaxBeforeBuy(c, at(15, 0)), true);
+  assert.equal(xanaxBeforeBuy(c, at(15, 26)), false);
+  assert.equal(xanaxBeforeBuy(c, at(13, 31)), false);
+  assert.equal(xanaxBeforeBuy(c, null), false);
+});
+
+// Xanax at 13:40: the first row waits for it, JPN leaves 13:32 and buys 15:26, HAW buys at 13:40.
+const firstX = { id: 'uni:267:now', country: 'uni', itemId: 267, departAt: at(13, 40), buyAt: at(14, 56), returnAt: at(16, 12), profit: 2115000 };
+const jpnX = { id: 'jap:206:0', country: 'jap', itemId: 206, departAt: at(13, 32), buyAt: at(15, 26), returnAt: at(17, 21), profit: 3202000 };
+const hawX = { id: 'haw:1485:0', country: 'haw', itemId: 1485, departAt: at(11, 34), buyAt: at(13, 40), returnAt: at(15, 46), profit: 1354500 };
+
+// REQ-005 #7: an unchecked row with the Xanax time between LEAVE and BUY drops out; the first row and a row whose BUY is the Xanax time stay.
+test('shownRows hides an unchecked row with the Xanax time between LEAVE and BUY', () => {
+  const view = { feasible: [firstX, hawX, jpnX], chosen: [], periodEnd: null };
+  assert.deepEqual(ids(shownRows(view, false, at(13, 40))), ['uni:267:now', 'haw:1485:0']);
+  assert.deepEqual(ids(shownRows(view, false, null)), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
+});
+
+// REQ-005 #7: a checked row stays listed with the Xanax time between LEAVE and BUY, so it can still be unchecked.
+test('shownRows keeps a checked row with the Xanax time between LEAVE and BUY', () => {
+  const view = { feasible: [firstX, hawX, jpnX], chosen: [jpnX], periodEnd: null };
+  assert.deepEqual(ids(shownRows(view, false, at(13, 40))), ['uni:267:now', 'haw:1485:0', 'jap:206:0']);
+});
+
+// REQ-002 #20: the first row is not bound by the sleep window; waiting for Xanax at 23:30 past a 23:00 sleep start, it still shows.
+test('shownRows keeps the first row after the period end', () => {
+  const late = { ...firstX, departAt: at(23, 30), buyAt: at(23, 59), returnAt: at(23, 59) + 4560e3 };
+  const other = { ...jpnX, id: 'jap:206:3', departAt: at(23, 10), buyAt: at(23, 50), returnAt: at(23, 59) };
+  const view = { feasible: [late, other], chosen: [], periodEnd: at(23, 0) };
+  assert.deepEqual(ids(shownRows(view, false, null)), ['uni:267:now']);
+});

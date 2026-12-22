@@ -65,14 +65,22 @@
   const isProfitable = (t) => t.profit > 0;
   const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
   const belowNow = (c, now) => now !== null && perHour(c) < perHour(now);
-  // Listed rows: profitable and in period; with hideBelowNow, rows earning less per hour than the first row drop out unless checked.
-  const shownRows = (view, hideBelowNow) => {
+  // The Xanax time falls from LEAVE up to, but not including, BUY.
+  const xanaxBeforeBuy = (c, xanaxAt) => xanaxAt !== null && c.departAt <= xanaxAt && xanaxAt < c.buyAt;
+  // The first row leaves at the later of the earliest departure and the Xanax time.
+  const ukDepartAt = (departFrom, xanaxAt) => (xanaxAt === null ? departFrom : Math.max(departFrom, xanaxAt));
+  // Listed rows: profitable and in period, the first row in any period.
+  // With hideBelowNow, rows earning less per hour than the first row drop out unless checked.
+  // Rows with the Xanax time between LEAVE and BUY drop out unless checked or first.
+  const shownRows = (view, hideBelowNow, xanaxAt) => {
     const now = view.feasible.find(isUkNow) ?? null;
+    const checked = (c) => view.chosen.some((t) => t.id === c.id);
     return view.feasible.filter(
       (c) =>
         isProfitable(c) &&
-        inPeriod(c, view) &&
-        !(hideBelowNow && belowNow(c, now) && !view.chosen.some((t) => t.id === c.id)),
+        (c === now || inPeriod(c, view)) &&
+        !(hideBelowNow && belowNow(c, now) && !checked(c)) &&
+        !(xanaxBeforeBuy(c, xanaxAt) && c !== now && !checked(c)),
     );
   };
   const destOf = (country) => COUNTRY_ABBR[country] ?? country.toUpperCase();
@@ -188,7 +196,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -265,9 +273,10 @@
     if (candidates.length === 0) return planDay(args);
     const ticket = candidates[0].ticket;
     const flightSec = FLIGHT_SEC.uni[ticket];
+    const ukDepart = state.departFrom === null ? null : ukDepartAt(state.departFrom, state.drugReadyAt);
     const ukNow =
-      market && flightSec && state.departFrom !== null
-        ? ukNowTrip(market, state.departFrom, 1000 * flightSec, state.carry * state.carryMultiplierAt(state.departFrom), ticket, Date.now())
+      market && flightSec && ukDepart !== null
+        ? ukNowTrip(market, ukDepart, 1000 * flightSec, state.carry * state.carryMultiplierAt(ukDepart), ticket, Date.now())
         : null;
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
@@ -504,6 +513,7 @@
         state.drugReadyAt = Number.isFinite(sec) ? Date.now() + 1000 * sec : null;
       }
     } catch {}
+    state.replan?.();
     render();
   };
 
@@ -602,6 +612,7 @@
     .row.clash { opacity: .45; }
     .row.dm-on { background: rgba(37, 99, 235, .25); border-color: #3b82f6; }
     .row.dm-failed { background: rgba(220, 38, 38, .22); border-color: #ef4444; }
+    .row.first { background: rgba(120, 53, 15, .45); border-color: #92400e; }
     label, .cols { display: grid; grid-template-columns: 16px 32px repeat(3, 38px); align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
     label { cursor: pointer; }
     .dest { color: #cbd5e1; font-weight: 600; }
@@ -638,13 +649,13 @@
     const clash = selected ? null : conflictOf(c, view);
     const tone = selected ? dmTone(armedKindsOf(c).length, state.dmFailed.has(c.id)) : "";
     const xanaxAt = state.drugReadyAt;
-    const leaveTone = xanaxAt !== null && c.departAt <= xanaxAt && xanaxAt < c.buyAt ? ' class="xan"' : "";
+    const leaveTone = xanaxBeforeBuy(c, xanaxAt) ? ' class="xan"' : "";
     const backClasses = [
       xanaxAt !== null && c.buyAt <= xanaxAt && xanaxAt < c.returnAt ? "xan" : "",
       inFlight(c, state.ocAt) ? "oc" : "",
     ].filter(Boolean);
     const backTone = backClasses.length ? ` class="${backClasses.join(" ")}"` : "";
-    return `<li class="row${selected ? " on" : ""}${clash ? " clash" : ""}${tone ? ` ${tone}` : ""}">
+    return `<li class="row${selected ? " on" : ""}${clash ? " clash" : ""}${tone ? ` ${tone}` : ""}${isUkNow(c) ? " first" : ""}">
       <label><input type="checkbox" data-act="trip" data-id="${c.id}"${selected ? " checked" : ""}${clash || state.busy ? " disabled" : ""}>
         <span class="dest">${destOf(c.country)}</span><span${leaveTone}>${leaveText(c, state.windowStart)}</span><span class="buy">${hm(c.buyAt)}</span><span${backTone}>${hm(c.returnAt)}</span></label>
       <span class="profit">${profitText(c)}</span>
@@ -660,7 +671,7 @@
   };
 
   const listHtml = (view) => {
-    const rows = shownRows(view, state.hideBelowNow);
+    const rows = shownRows(view, state.hideBelowNow, state.drugReadyAt);
     if (!rows.length) {
       return `<p class="empty">${view.periodEnd === null ? "No flight fits in the next 24h" : `No flight fits before ${hm(view.periodEnd)}`}</p>`;
     }

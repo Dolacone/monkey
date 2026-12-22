@@ -22,7 +22,7 @@
 - 網站呼叫排程函式、而且候選中有優先組合航班時，腳本重算計畫，並在下一個 animation frame 重繪面板。
 - `setInterval` 每 30 秒重繪面板。
 - `setInterval` 每 120 秒重新讀取 DM 狀態、藥物冷卻、OC 時間、飛行狀態和物品價格。
-- 讀到物品價格後，腳本重算計畫並重繪面板。
+- 讀到物品價格或 Xanax 時間後，腳本重算計畫並重繪面板。
 - 每次排程時，重新讀取 `localStorage` 的 `uipref_dp_favorites` 作為優先組合。
 - 面板的 shadow root 監聽 `change`（勾選框）和 `click`（按鈕）。
 
