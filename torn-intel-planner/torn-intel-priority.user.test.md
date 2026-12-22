@@ -40,6 +40,7 @@ Run with `node --test` in this folder.
   - REQ-002 條件 20：第一列等 Xanax 到 23:30 出發，晚於 23:00 的睡眠開始也照樣列出，範圍外的其他航班不列出。
 - `ukDepartAt`（REQ-002 條件 20）：13:00 出發、15:32 回來時，Xanax 13:40 或 15:31 改為等 Xanax 出發，LEAVE 顯示 `13:40`；Xanax 15:32 或 18:00 時照樣 13:00 出發，LEAVE 顯示 `NOW`；最早 18:05、Xanax 17:30 時維持 18:05；沒有 Xanax 時間時不變。
 - `xanaxBeforeBuy`（REQ-005 條件 7）：Xanax 時間等於 LEAVE 時算，等於 BUY 時不算。
+- `withSlot`（REQ-003 條件 4、5）：勾選時加入 `[country, itemId, restockAt, intervalMin]`，同一補貨週期（相差不到半個補貨間隔）的舊 slot 被取代；取消時只移除同週期的 slot，同物品的下一週期和其他物品保留。
 - `profitText` 與 `money`（REQ-002 條件 7）：該趟利潤加上括號內的每小時利潤，3 小時 $3m 顯示 `$3.0m (1.0m/h)`，金額單位是小寫 `k`、`m`。
 - `destOf`（REQ-002 條件 5）：`jap` 顯示 `JPN`，`haw` 顯示 `HAW`。
 - `lineIndex`（REQ-005 條件 3、4，REQ-007 條件 3、4）：線放在 BUY 不晚於該時間的最後一列之後，沒有這種列時放在最前面，沒有時間時不放。

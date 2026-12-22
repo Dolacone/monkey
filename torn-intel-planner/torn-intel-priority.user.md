@@ -17,6 +17,7 @@
   - runtime 啟動前，`TURBOPACK` 是 Array，腳本包裝它的 `push`。
   - runtime 啟動後，把 `TURBOPACK` 換成 `{ push }` 物件，setter 再包裝一次。
 - 每個 chunk 裡，模組 id 在補丁表中時，包裝該模組的 factory。
+  - module list 直接放在 push 的陣列裡，或包在 IIFE 回傳的陣列裡，兩種都處理。
   - factory 呼叫 `ctx.s(exportList, id)` 時，腳本替換 export 函式。
   - 替換成功的項目以 `<模組 id>.<export 名稱>` 加入 `window.__tiPriority.patched`。
 - 網站呼叫排程函式、而且候選中有優先組合航班時，腳本重算計畫，並在下一個 animation frame 重繪面板。
@@ -33,6 +34,7 @@
 | `249186.X` | planDay(args) | 排程補丁 |
 | `249186.T` | buildCandidates(sources, opts) | 記錄攜帶量與提早抵達設定 |
 | `249186.p` | checkTrips(trips, args, busy) | 可飛判斷補丁 |
+| `396814.p` | usePref(key, fallback, validate) | 網站計畫寫入補丁：記下 `dp_added_trips` 的 `setValue` |
 
 - 腳本只替換格式為 `[名稱, 0, 函式]` 的 export 項目。
 - 補丁名稱對應 `requirements/GLOSSARY.md`。
@@ -78,8 +80,9 @@
 
 - `document.body` 附加一個 `position: fixed` 的 div，掛 open shadow root。
   - 面板的 HTML 與 CSS 都在 shadow root 內。
-- `localStorage` 的 `tiPrioritySelection`：`{ manual, slots }`。
+- `localStorage` 的 `tiPrioritySelection`：`{ slots }`，只有勾選的立即航班。
   - 每個 slot 以國家、物品、是否為立即航班、補貨時間比對航班。
+- 網站的 `dp_added_trips`：腳本經網站 `usePref` 的 `setValue` 寫入，網站存到 `/api/ui-prefs` 和 `localStorage`。
 - `localStorage` 的 `tiPriorityTickTickTasks`：`[{ ...slot, tasks: [{ id, projectId }] }]`。
   - slot 格式與比對方式同 `tiPrioritySelection`。
   - 補貨時間已過 6 小時以上的紀錄在寫入時移除。
@@ -93,7 +96,7 @@
 
 - 模組 id 與 export 名稱是網站目前 build 的值。
   - 網站重新 build 後可能改變。
-  - `window.__tiPriority.patched` 少於 3 項時，到網站新的 chunk 找回對應的模組與 export。
+  - `window.__tiPriority.patched` 少於 4 項時，到網站新的 chunk 找回對應的模組與 export。
 - 立即航班以航班 id 結尾為 `:now` 判斷，UK 立即航班另外要求國家為 `uni`。
 - 網站候選航班裡的 UK 立即航班不列出，面板第一列由腳本從 `/api/foreign-stock/live` 產生。
 - `uipref_dp_favorites` 是網站 `prefs.dp_favorites` 的本機副本，key 名稱由網站決定。

@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -437,4 +437,23 @@ test('shownRows keeps the first row after the period end', () => {
   const other = { ...jpnX, id: 'jap:206:3', departAt: at(23, 10), buyAt: at(23, 50), returnAt: at(23, 59) };
   const view = { feasible: [late, other], chosen: [], periodEnd: at(23, 0) };
   assert.deepEqual(ids(shownRows(view, false, null)), ['uni:267:now']);
+});
+
+// The site stores plan slots as [country, itemId, restockAt, intervalMin], as seen in dp_added_trips on torn-intel.
+const sharkSlot = ['haw', 1485, at(13, 47), 96.963722];
+const sharkTrip = { id: 'haw:1485:1', country: 'haw', itemId: 1485, restockAt: at(13, 50), intervalMin: 96.963722 };
+
+// REQ-003 #4: checking adds the trip's slot once; the same restock cycle within half the interval counts as the same slot.
+test('withSlot adds the trip slot once, replacing the same restock cycle', () => {
+  const added = withSlot([['jap', 206, at(17, 11), 147.2]], sharkTrip, true);
+  assert.deepEqual(added, [['jap', 206, at(17, 11), 147.2], ['haw', 1485, at(13, 50), 96.963722]]);
+  assert.deepEqual(withSlot([sharkSlot], sharkTrip, true), [['haw', 1485, at(13, 50), 96.963722]]);
+  assert.deepEqual(withSlot(null, sharkTrip, true), [['haw', 1485, at(13, 50), 96.963722]]);
+});
+
+// REQ-003 #5: unchecking drops the trip's slot only; another cycle of the same item and other items stay.
+test('withSlot removes only the slot of the same restock cycle', () => {
+  const nextCycle = ['haw', 1485, at(15, 24), 96.963722];
+  const jap = ['jap', 206, at(17, 11), 147.2];
+  assert.deepEqual(withSlot([sharkSlot, nextCycle, jap], sharkTrip, false), [nextCycle, jap]);
 });

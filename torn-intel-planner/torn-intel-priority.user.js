@@ -13,8 +13,10 @@
 (() => {
   // Turbopack module ids and export names in torn-intel's current build.
   const PLAN_MODULE = 249186; // "X" planDay(args), "T" buildCandidates(sources, opts), "p" checkTrips(trips, args, busy)
+  const PREF_MODULE = 396814; // "p" usePref(key, fallback, validate) -> { value, setValue }
 
   const SELECTION_KEY = "tiPrioritySelection";
+  const ADDED_PREF = "dp_added_trips";
   const PINS_KEY = "uipref_dp_favorites";
   const LEAVE_ALERTS_URL = "/api/foreign-stock/flight-alerts";
   const RESTOCK_ALERTS_URL = "/api/foreign-stock/restock-alerts";
@@ -56,6 +58,15 @@
   const byLeaveThenBack = (a, b) => a.departAt - b.departAt || a.returnAt - b.returnAt;
   const isNow = (c) => String(c.id).endsWith(":now");
   const isUkNow = (c) => c.country === "uni" && isNow(c);
+  // Same restock cycle: within half a restock interval, or 15 minutes when the interval is unknown.
+  const sameCycle = (a, b, intervalMin) => Math.abs(a - b) < (intervalMin > 0 ? 0.5 * intervalMin * 60e3 : 15 * 60e3);
+  // A site plan slot list ([country, itemId, restockAt, intervalMin] entries) without the trip's slot, then with it when on.
+  const withSlot = (raw, c, on) => {
+    const rest = (Array.isArray(raw) ? raw : []).filter(
+      (s) => !(s[0] === c.country && s[1] === c.itemId && sameCycle(s[2], c.restockAt, c.intervalMin ?? s[3])),
+    );
+    return on ? [...rest, [c.country, c.itemId, Math.round(c.restockAt), c.intervalMin ?? null]] : rest;
+  };
   // The first row (the UK earliest flight) comes first; the other rows follow LEAVE, then BACK.
   const byListOrder = (a, b) => isUkNow(b) - isUkNow(a) || byLeaveThenBack(a, b);
   const SLEEP_REASONS = new Set(["afk-departure", "afk-purchase"]);
@@ -197,7 +208,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -206,6 +217,7 @@
   const page = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
   const state = (page.__tiPriority = {
     patched: [],
+    prefs: {},
     replan: null,
     checkTrips: null,
     carry: 0,
@@ -239,8 +251,6 @@
       return [];
     }
   };
-  // Same restock cycle: within half a restock interval, or 15 minutes when the interval is unknown.
-  const sameCycle = (a, b, intervalMin) => Math.abs(a - b) < (intervalMin > 0 ? 0.5 * intervalMin * 60e3 : 15 * 60e3);
   const slotOf = (c) => ({ country: c.country, itemId: c.itemId, now: isNow(c), restockAt: c.restockAt ?? null, intervalMin: c.intervalMin ?? null });
   const matches = (slot, c) =>
     slot.country === c.country &&
@@ -248,16 +258,17 @@
     slot.now === isNow(c) &&
     (slot.now || sameCycle(c.restockAt, slot.restockAt, c.intervalMin ?? slot.intervalMin));
 
-  const loadSelection = () => {
+  // Checked immediate flights, kept in this browser.
+  const loadNowSlots = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null");
-      if (saved && Array.isArray(saved.slots)) return saved;
+      if (saved && Array.isArray(saved.slots)) return saved.slots.filter((s) => s.now);
     } catch {}
-    return { manual: false, slots: [] };
+    return [];
   };
-  const saveSelection = (selection) => {
+  const saveNowSlots = (slots) => {
     try {
-      localStorage.setItem(SELECTION_KEY, JSON.stringify(selection));
+      localStorage.setItem(SELECTION_KEY, JSON.stringify({ slots }));
     } catch {}
   };
 
@@ -282,22 +293,26 @@
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
-    const busy = [...(args.busy ?? []), ...fixed.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
-    const reasons = state.checkTrips ? state.checkTrips(listed, args, busy) : new Map();
-    const feasible = listed.filter((c) => canFly(c, reasons.get(c.id))).sort(byListOrder);
-    const selection = loadSelection();
-    const result = selection.manual
-      ? planDay({
-        ...args,
-        objective: "profit",
-        candidates: [],
-        pinned: [...fixed, ...feasible.filter((c) => selection.slots.some((s) => matches(s, c)))],
-      })
-      : planDay({ ...args, objective: "profit", candidates });
+    const busyWith = (trips) => [...(args.busy ?? []), ...trips.map((t) => ({ startAt: t.departAt - restMs, endAt: t.returnAt + restMs }))];
+    const flyable = (trips, busy) => {
+      const reasons = state.checkTrips ? state.checkTrips(trips, args, busy) : new Map();
+      return trips.filter((c) => canFly(c, reasons.get(c.id)));
+    };
+    const open = flyable(listed.filter((c) => !fixed.some((t) => t.id === c.id)), busyWith(fixed));
+    // Flights added on the site plan, checked against the site's limits without their own slot.
+    const added = fixed
+      .filter((t) => t.itemId > 0)
+      .map((t) => listed.find((c) => c.id === t.id) ?? earn(t))
+      .filter((a) => flyable([a], busyWith(fixed.filter((t) => t.id !== a.id))).length > 0);
+    const feasible = [...open, ...added].sort(byListOrder);
+    const nowSlots = loadNowSlots();
+    const nowPinned = open.filter((c) => isNow(c) && nowSlots.some((s) => matches(s, c)));
+    const result = planDay({ ...args, objective: "profit", candidates: [], pinned: [...fixed, ...nowPinned] });
     const sleepStarts = (args.afk ?? []).map((a) => a.startAt).filter((at) => at > args.windowStart);
     const periodEnd = sleepStarts.length ? Math.min(...sleepStarts) : null;
     const firstView = state.view === null;
-    state.view = { feasible, chosen: result.trips.filter((t) => isPinned(pins, t) || t.id === ukNow?.id), fixed, restMs, periodEnd };
+    const chosen = result.trips.map((t) => feasible.find((c) => c.id === t.id)).filter(Boolean);
+    state.view = { feasible, chosen, fixed, restMs, periodEnd };
     if (firstView) {
       refreshMarket();
       loadLeadMinutes();
@@ -325,16 +340,25 @@
     return check;
   };
 
+  // The site's own setter for the flights added to its plan.
+  const keepPlanPrefs = (usePref) =>
+    function (key, ...rest) {
+      const pref = usePref.call(this, key, ...rest);
+      if (key === ADDED_PREF) state.prefs[key] = pref;
+      return pref;
+    };
+
   // Selection
 
+  // An immediate flight is checked in this browser; a restock flight is added to or removed from the flights added on the site plan.
   const setSelected = (trip, on) => {
-    const view = state.view;
-    const saved = loadSelection();
-    const slots = saved.manual ? saved.slots : view.chosen.filter((t) => view.feasible.some((c) => c.id === t.id)).map(slotOf);
-    const next = on ? [...slots, slotOf(trip)] : slots.filter((s) => !matches(s, trip));
-    const cutoff = Date.now() - 6 * 3600e3;
-    saveSelection({ manual: true, slots: next.filter((s) => s.now || s.restockAt > cutoff) });
-    state.replan?.();
+    if (isNow(trip)) {
+      const slots = loadNowSlots().filter((s) => !matches(s, trip));
+      saveNowSlots(on ? [...slots, slotOf(trip)] : slots);
+      state.replan?.();
+      return;
+    }
+    state.prefs[ADDED_PREF]?.setValue((raw) => withSlot(raw, trip, on));
   };
 
   // Checking a trip selects it, then sets both DMs and TickTick tasks. Unchecking cancels its DMs first and keeps it selected if that fails.
@@ -791,6 +815,7 @@
 
   const EXPORT_PATCHES = {
     [PLAN_MODULE]: { X: wrapPlanDay, T: wrapBuildCandidates, p: keepCheckTrips },
+    [PREF_MODULE]: { p: keepPlanPrefs },
   };
 
   const patchExportList = (list, patches, moduleId) => {
@@ -823,11 +848,10 @@
       return factory.call(this, proxy);
     };
 
-  const patchChunk = (entry) => {
-    if (!Array.isArray(entry)) return entry;
+  // A module list is module ids, each group followed by its factory; a chunk carries it flat or as a nested list.
+  const patchModules = (list) => {
     let ids = [];
-    return entry.map((item, i) => {
-      if (i === 0) return item;
+    return list.map((item) => {
       if (typeof item === "number") {
         ids.push(item);
         return item;
@@ -838,9 +862,10 @@
         ids = [];
         return hit ? wrapFactory(item, factoryIds) : item;
       }
-      return item;
+      return Array.isArray(item) ? patchModules(item) : item;
     });
   };
+  const patchChunk = (entry) => (Array.isArray(entry) ? [entry[0], ...patchModules(entry.slice(1))] : entry);
 
   const wrapPush = (target) => {
     const push = target.push;
