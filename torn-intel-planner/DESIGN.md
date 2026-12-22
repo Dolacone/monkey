@@ -90,7 +90,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 棕色底是 `.row.first` 的 class，和 DM 的藍底、紅底分開。
 - 物品從 `/api/foreign-stock/live` 的 UK 物品中，國家 `uni` 的釘選物品挑，不經網站篩選。
   - 抵達時庫存 = 現在庫存 − `currentDrainRatePerMin`（沒有時用 `consumptionRatePerMin`）× 現在到抵達的分鐘，和網站估算貨架存量的消耗率同一來源。
-  - 抵達前的補貨不計入。
+  - 抵達前的補貨：`restockAt` 之後每 `intervalAvgMin` 分鐘補一次，現在之後、抵達之前的每一次都把 `avgRestockQty` 加到剩下的庫存上，剩下的庫存不低於 0，再用同一消耗率扣到抵達。
   - 買的數量 = min(攜帶量, 抵達時庫存)，取 buy earning 總額最高的物品。
   - 沒有物品可買時，這趟只有 sell earning。
 - 它只加入可飛判斷和面板，不加入交給 `planDay` 的候選。

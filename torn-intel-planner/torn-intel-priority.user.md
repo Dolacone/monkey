@@ -52,7 +52,7 @@
 | `/api/foreign-stock/my-travel` | GET | 讀 `traveling`、`destination.name`、`arrivalAt`、`abroad`、`abroadCode`、`abroadName` |
 | `/api/travel/checkpoints` | GET | 讀 `ocReadyAt`（毫秒） |
 | `/api/foreign-stock/bazaar-prices` | GET | 讀 `prices[itemId].bazaar`，作為 bazaar 價 |
-| `/api/foreign-stock/live` | GET | 讀 `countries[].yataCode` 與 `items[].itemId`、`cost`、`quantity`、消耗率、`restockAt`，作為國外價、第一列的物品挑選和 restock task 時間 |
+| `/api/foreign-stock/live` | GET | 讀 `countries[].yataCode` 與 `items[].itemId`、`cost`、`quantity`、消耗率、`restockAt`、`avgRestockQty`、`intervalAvgMin`，作為國外價、第一列的物品挑選和 restock task 時間 |
 | `/api/foreign-stock/shops` | GET | 讀 `blackMarket`（`<國家>:<itemId>`），判斷 Black Market 物品 |
 
 - 只有 `source` 為 `plan`、而且有 `targetAt` 的提醒算 plan DM。

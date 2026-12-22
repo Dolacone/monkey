@@ -287,7 +287,7 @@ test('marketFrom keeps bazaar prices and the Black Market shop prices per countr
           yataCode: 'uni',
           items: [
             { itemId: 206, itemName: 'Xanax', cost: 858986, quantity: 3819, currentDrainRatePerMin: 2.1, consumptionRatePerMin: 3.4 },
-            { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 0, currentDrainRatePerMin: null, consumptionRatePerMin: 58.8, restockAt: '2026-12-22T05:52:49.500Z' },
+            { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 0, currentDrainRatePerMin: null, consumptionRatePerMin: 58.8, restockAt: '2026-12-22T05:52:49.500Z', avgRestockQty: 2473, intervalAvgMin: 58.01571 },
           ],
         },
       ],
@@ -297,6 +297,7 @@ test('marketFrom keeps bazaar prices and the Black Market shop prices per countr
   assert.deepEqual(m.bazaar, { 206: 815000 });
   assert.deepEqual(m.blackMarket, { uni: [{ itemId: 206, cost: 858986 }] });
   assert.deepEqual(m.shop.uni.map((i) => [i.itemName, i.quantity, i.drainPerMin, i.restockAt]), [['Xanax', 3819, 2.1, null], ['Nessie Plushie', 0, 58.8, Date.parse('2026-12-22T05:52:49.500Z')]]);
+  assert.deepEqual(m.shop.uni.map((i) => [i.restockQty, i.restockIntervalMin]), [[0, null], [2473, 58.01571]]);
 });
 
 // REQ-002 #9, #19: the first row comes first; every other row, whatever the site calls it, follows LEAVE, then BACK.
@@ -460,6 +461,40 @@ test('ukNowTrip buys only pinned UK items', () => {
   assert.equal(t.profit, (858986 - 815000) * 28);
   assert.equal(ukNowTrip(ketamine, at(16, 35), 4560e3, 28, 'wlt', at(14, 13), [...pinned, { country: 'uni', itemId: 198 }]).itemName, 'Ketamine');
   assert.equal(ukNowTrip(ketamine, at(16, 35), 4560e3, 28, 'wlt', at(14, 13), [{ country: 'jap', itemId: 198 }]).units, 0);
+});
+
+// REQ-002 #19: restocks before arrival refill the shelf; at 14:28, leaving 16:35 and landing 17:51, every pinned item is drained now but restocked before landing.
+test('ukNowTrip counts restocks before arrival', () => {
+  const live = {
+    ...market,
+    bazaar: { ...market.bazaar, 266: 29300 },
+    shop: {
+      uni: [
+        { itemId: 266, itemName: 'Nessie Plushie', cost: 200, quantity: 1583, drainPerMin: 44.9, restockAt: at(15, 19), restockQty: 2473, restockIntervalMin: 58 },
+        { itemId: 267, itemName: 'Heather', cost: 5000, quantity: 3617, drainPerMin: 22.8, restockAt: at(17, 9), restockQty: 9984, restockIntervalMin: 396 },
+        { itemId: 268, itemName: 'Red Fox Plushie', cost: 1000, quantity: 816, drainPerMin: 52.7, restockAt: at(15, 6), restockQty: 2403, restockIntervalMin: 60.9 },
+      ],
+    },
+  };
+  const pinned = [266, 267, 268].map((itemId) => ({ country: 'uni', itemId }));
+  const t = ukNowTrip(live, at(16, 35), 4560e3, 28, 'wlt', at(14, 28), pinned);
+  assert.equal(t.itemName, 'Red Fox Plushie');
+  assert.equal(t.units, 28);
+  const noRestock = { ...live, shop: { uni: live.shop.uni.map((i) => ({ ...i, restockQty: 0 })) } };
+  assert.equal(ukNowTrip(noRestock, at(16, 35), 4560e3, 28, 'wlt', at(14, 28), pinned).units, 0);
+});
+
+// REQ-002 #19: a restock adds to what is left and repeats every interval; only restocks after now and up to arrival count.
+test('ukNowTrip adds each restock after now and up to arrival', () => {
+  const one = (restockAt) => ({ ...market, shop: { uni: [{ itemId: 267, itemName: 'Heather', cost: 5000, quantity: 100, drainPerMin: 1, restockAt, restockQty: 500, restockIntervalMin: 60 }] } });
+  const pinned = [{ country: 'uni', itemId: 267 }];
+  const units = (restockAt, departAt) => ukNowTrip(one(restockAt), departAt, 4560e3, 5000, 'wlt', at(12, 0), pinned).units;
+  // restocks at 13:00 and 14:00, landing 14:30: 100 - 60 + 500 - 60 + 500 - 30
+  assert.equal(units(at(13, 0), at(13, 14)), 950);
+  // a restock time already past at 11:50 is skipped; the next ones at 12:50 and 13:50 count
+  assert.equal(units(at(11, 50), at(13, 14)), 100 - 50 + 500 - 60 + 500 - 40);
+  // the first restock after landing adds nothing: 100 units drain out in 150 minutes
+  assert.equal(units(at(14, 31), at(13, 14)), 0);
 });
 
 // REQ-002 #19: leaving at 13:00 with a 76-minute flight comes back at 15:32; the first row waits only for a Xanax time from LEAVE up to BACK.

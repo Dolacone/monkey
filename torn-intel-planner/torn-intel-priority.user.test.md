@@ -27,10 +27,12 @@ Run with `node --test` in this folder.
   - 買的物品沒有 bazaar 價時沿用網站的 buy 利潤，價格還沒讀到時航班不變。
 - `ukNowTrip`（REQ-002 條件 19）：網站沒有 UK 候選航班也產生第一列；挑 UK 釘選物品中抵達時還有庫存、buy earning 最高的物品，例如 Heather 勝過 Inkwell；Heather 現在有貨但飛行中賣完時改挑 Inkwell，只買剩下的數量；沒有物品可買時只算 sell earning。
   - 釘選的 Nessie Plushie、Heather、Red Fox Plushie 抵達前都賣完時，有庫存但沒釘選的 Ketamine 不買，BUY 顯示 `N/A`；Ketamine 釘選在 UK 時才買，釘選在其他國家不算。
+  - 14:28 時三樣釘選物品現在的庫存都撐不到 17:51 落地，算進落地前的補貨後買得到，挑 Red Fox Plushie；沒有補貨量時 BUY 是 `N/A`。
+  - 補貨量加到剩下的庫存上，每隔補貨間隔再補一次；已過的補貨時間和落地後的補貨不算。
   - 晚出發時，庫存消耗從現在算到抵達：Heather 撐得過 76 分鐘的飛行，撐不過等 2 小時 16 分鐘再飛，改挑 Inkwell。
   - REQ-008 條件 3：帶上買的物品的補貨時間，物品沒有補貨時間時是 `null`。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
-- `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存、每分鐘消耗量和補貨時間，消耗量優先取 `currentDrainRatePerMin`，沒有補貨時間時是 `null`。
+- `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存、每分鐘消耗量、補貨時間、平均補貨量和補貨間隔，消耗量優先取 `currentDrainRatePerMin`，沒有補貨時間時是 `null`。
 - `footerText`（REQ-009 條件 4）：總利潤後面加上 Xanax 的 bazaar 價，例如 `1 selected · +$2.5m (with Xanax $825,000)`；只有其他物品的 bazaar 價或價格還沒讀到時，不加括號。
 - `withXanaxPrice`（REQ-009 條件 5）：固定價 $810,000 時，Japan Xanax 的 buy earning 是 $3,071,544，UK 航班的 Xanax sell earning 是 $1,371,608，footer 顯示 `$810,000`；原本的價格表不被改動；沒有固定價時用 bazaar 價。
 - `xanaxPriceFrom`（REQ-009 條件 5）：`810000` 和 `$810,000` 都讀成 810000，空白輸入清除固定價。

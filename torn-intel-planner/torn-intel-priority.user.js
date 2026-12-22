@@ -145,6 +145,8 @@
           quantity: i.quantity ?? 0,
           drainPerMin: i.currentDrainRatePerMin ?? i.consumptionRatePerMin ?? 0,
           restockAt: Date.parse(i.restockAt ?? "") || null,
+          restockQty: i.avgRestockQty ?? 0,
+          restockIntervalMin: i.intervalAvgMin ?? null,
         }));
       blackMarket[country.yataCode] = shop[country.yataCode]
         .filter((i) => black.has(`${country.yataCode}:${i.itemId}`))
@@ -170,15 +172,27 @@
     if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
     return trip;
   };
+  // Shelf stock at arrival: drained at drainPerMin from now; each restock after now and up to arrival (restockAt, then every restockIntervalMin) adds restockQty to what is left.
+  const stockAtArrival = (i, now, arriveAt) => {
+    let stock = i.quantity;
+    let from = now;
+    if (i.restockAt > 0 && i.restockQty > 0) {
+      const step = i.restockIntervalMin > 0 ? i.restockIntervalMin * 60e3 : Infinity;
+      for (let r = i.restockAt; r <= arriveAt; r += step) {
+        if (r <= now) continue;
+        stock = Math.max(0, stock - (i.drainPerMin * (r - from)) / 60e3) + i.restockQty;
+        from = r;
+      }
+    }
+    return Math.floor(stock - (i.drainPerMin * (arriveAt - from)) / 60e3);
+  };
   // The UK earliest flight: leaves at departAt and buys the pinned UK item with the highest buy earning among those left on the shelf at arrival.
-  // Stock at arrival = stock now minus drainPerMin from now until arrival; restocks before arrival are not counted.
   const ukNowTrip = (market, departAt, flightMs, carry, ticket, now, pins) => {
-    const drainMin = (departAt + flightMs - now) / 60e3;
     const best = (market.shop.uni ?? [])
       .filter((i) => market.bazaar[i.itemId] > 0 && isPinned(pins, { country: "uni", itemId: i.itemId }))
       .map((i) => ({
         ...i,
-        units: Math.max(0, Math.min(carry, Math.floor(i.quantity - i.drainPerMin * drainMin))),
+        units: Math.max(0, Math.min(carry, stockAtArrival(i, now, departAt + flightMs))),
         each: market.bazaar[i.itemId] - i.cost,
       }))
       .filter((i) => i.each > 0 && i.units > 0)
