@@ -82,8 +82,8 @@
   // The first row leaves at the earliest departure, or at the Xanax time when it falls from LEAVE up to, but not including, BACK.
   const ukDepartAt = (departFrom, xanaxAt, flightMs) =>
     xanaxAt !== null && departFrom <= xanaxAt && xanaxAt < departFrom + 2 * flightMs ? xanaxAt : departFrom;
-  // A flight with a restock time is checked on the site plan; one without is checked in the browser.
-  const onSitePlan = (c) => Number.isFinite(c.restockAt);
+  // A flight that buys at or after its restock time is checked on the site plan; an immediate flight is checked in the browser.
+  const onSitePlan = (c) => Number.isFinite(c.restockAt) && c.buyAt >= c.restockAt;
   // Busy windows the site checks flights against, without the Dial's kept-free windows.
   const withoutKeptFree = (busy, keptFree) =>
     busy.filter((b) => !keptFree.some((k) => k.startAt === b.startAt && k.endAt === b.endAt));

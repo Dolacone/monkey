@@ -458,12 +458,14 @@ test('withSlot removes only the slot of the same restock cycle', () => {
   assert.deepEqual(withSlot([sharkSlot, nextCycle, jap], sharkTrip, false), [nextCycle, jap]);
 });
 
-// REQ-003 #5, #6: a flight with a restock time is checked on the site plan, even when the site names it as leaving now; one without a restock time stays in the browser.
-test('onSitePlan follows the restock time, not the id', () => {
-  assert.equal(onSitePlan({ id: 'haw:1485:now', restockAt: at(13, 46) }), true);
-  assert.equal(onSitePlan({ id: 'jap:206:3', restockAt: at(21, 0) }), true);
-  assert.equal(onSitePlan({ id: 'uni:267:now', restockAt: undefined }), false);
-  assert.equal(onSitePlan({ id: 'uni:267:now', restockAt: null }), false);
+// REQ-003 #4, #5, #6: a flight that buys at or after its restock is checked on the site plan, even when the site names it as leaving now.
+// A site flight leaving now that buys the current stock before the next restock is an immediate flight, like the UK row without a restock time.
+test('onSitePlan follows the buy and restock times, not the id', () => {
+  assert.equal(onSitePlan({ id: 'haw:1485:now', buyAt: at(13, 57), restockAt: at(13, 46) }), true);
+  assert.equal(onSitePlan({ id: 'jap:206:3', buyAt: at(21, 39), restockAt: at(21, 39) }), true);
+  assert.equal(onSitePlan({ id: 'jap:277:now', buyAt: at(14, 50), restockAt: at(15, 42) }), false);
+  assert.equal(onSitePlan({ id: 'uni:267:now', buyAt: at(14, 10), restockAt: undefined }), false);
+  assert.equal(onSitePlan({ id: 'uni:267:now', buyAt: at(14, 10), restockAt: null }), false);
 });
 
 // REQ-002 #9, REQ-001 #5: the Dial's kept-free windows are not a site limit, so they do not hide flights; other busy windows stay.
