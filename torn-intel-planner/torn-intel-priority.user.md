@@ -5,7 +5,7 @@
 - `@match https://torn-intel.com/*`
 - `@run-at document-start`
   - 必須在網站的 Turbopack runtime 載入前執行。
-- `@grant GM_getValue`、`GM_setValue`、`GM_deleteValue`、`unsafeWindow`
+- `@grant GM_getValue`、`GM_setValue`、`unsafeWindow`
   - 腳本在 Tampermonkey sandbox 執行，頁面全域變數一律經由 `unsafeWindow` 存取。
 - 面板只在 `location.pathname` 以 `/dashboard/stocks` 開頭時顯示。
 - `@downloadURL` 與 `@updateURL` 指向 GitHub master branch 的 raw script。
@@ -13,6 +13,7 @@
 
 ## 進入點
 
+- 啟動時不呼叫 `GM_*`，等計算計畫或繪製面板時才呼叫。
 - 啟動時把 `unsafeWindow.TURBOPACK` 換成 getter/setter。
   - runtime 啟動前，`TURBOPACK` 是 Array，腳本包裝它的 `push`。
   - runtime 啟動後，把 `TURBOPACK` 換成 `{ push }` 物件，setter 再包裝一次。
@@ -84,7 +85,7 @@
 - 網站的 `dp_added_trips`：腳本經網站 `usePref` 的 `setValue` 寫入，網站存到 `/api/ui-prefs` 和 `localStorage`。
 - Tampermonkey storage 的 `tickTickApiKey`：TickTick API key。
 - Tampermonkey storage 的 `xanaxFixedPrice`：Xanax 固定價，沒設定時是 `null`。
-- 啟動時刪除舊版的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks` 和 Tampermonkey storage `tickTickKeyBad`。
+- 啟動時刪除舊版的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks`。
 - `window.__tiPriority`：腳本狀態，含 `patched`。
 - 腳本只讀、不寫網站的 `localStorage` `uipref_dp_favorites`：`[{ code, itemId, itemName }]`。
 - 腳本只讀、不寫網站的 `localStorage` `uipref_dp_dial_kept_free`：`[{ startAt, endAt }]`。

@@ -629,3 +629,15 @@ test('conflictPairs and conflictText name both trips, the earlier LEAVE first', 
   assert.equal(conflictText(pair, at(15, 0)), 'HAW 17:37 overlaps JPN 19:13. Uncheck one.');
   assert.deepEqual(conflictPairs([japTrip], [hawMoved], 0), [pair]);
 });
+
+// REQ-006 #1: after its browser is closed and reopened, Torn PDA runs this script before it defines GM_*.
+test('startup patches the site even when GM_* and unsafeWindow do not exist yet', () => {
+  const vm = require('node:vm');
+  const page = { setInterval() {}, localStorage: { removeItem() {} } };
+  page.window = page;
+  vm.createContext(page);
+  vm.runInContext(require('node:fs').readFileSync(require.resolve('./torn-intel-priority.user.js'), 'utf8'), page);
+  page.TURBOPACK.push(['chunk', 249186, (ctx) => ctx.s(['X', 0, () => null], 249186)]);
+  page.TURBOPACK[0][2]({ s() {} });
+  assert.deepEqual([...page.__tiPriority.patched], ['249186.X']);
+});

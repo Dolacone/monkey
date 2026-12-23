@@ -2,11 +2,12 @@
 
 ## 情境
 
-> 修改要「透過 js inject」套用在 torn-intel 上，並在每次重新整理後持續生效；網站改版導致失效時，使用者要能看出來。
+> 修改要「透過 js inject」套用在 torn-intel 上，並在每次重新整理後持續生效；網站改版導致失效時，使用者要能看出來。手機上使用 Torn PDA：「用 tornpda 左上角把網頁關掉，再點 shortcut links 打開 torn intel，現在又沒有 panel」。
 
 ## 行為
 
 1. 以 userscript 形式安裝在 Tampermonkey，在 torn-intel.com 所有頁面載入的最開始執行。
+   - 在 Torn PDA 關閉瀏覽器，再從 shortcut 開啟 torn-intel 時，面板照常顯示。
 2. `@downloadURL` 與 `@updateURL` 都指向 GitHub master branch 的 `torn-intel-planner/torn-intel-priority.user.js` raw URL。
 3. 生效時，console 的 `window.__tiPriority.patched` 列出 4 項。
 4. `patched` 少於 4 項，表示網站改版、補丁失效。

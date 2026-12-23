@@ -2,7 +2,8 @@
 
 Tests for the pure rules in `torn-intel-priority.user.js`, loaded through the script's `module.exports` branch.
 
-- Module patching, planning through the site's `planDay`, DM requests, TickTick requests, and panel DOM are not covered.
+- Startup without `GM_*` is covered by running the whole script in a `node:vm` context.
+- Other module patching, planning through the site's `planDay`, DM requests, TickTick requests, and panel DOM are not covered.
   - `DESIGN.md` records how they were checked.
 
 Run with `node --test` in this folder.
@@ -70,3 +71,4 @@ Run with `node --test` in this folder.
   - 人在國外顯示所在國家和最晚回程時間：Hawaii 的 WLT 在 14:25 出發顯示 `return at 15:28`，Japan 的 airstrip 顯示 `16:55`。
   - 人在 Torn 顯示 `in Torn`。
   - 還沒讀到飛行狀態時不顯示。
+- 啟動（REQ-006 條件 1）：`GM_*` 和 `unsafeWindow` 還不存在時，腳本不出錯，`249186.X` 補丁照樣裝上。

@@ -41,6 +41,13 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 有 `@grant` 時，腳本跑在 Tampermonkey sandbox，`window` 不是頁面的 window。
   - `TURBOPACK` 補丁和 `__tiPriority` 改掛在 `unsafeWindow`，REQ-006 的 console 檢查才看得到。
 
+## REQ-006 — Torn PDA 的載入順序
+
+- Torn PDA v4.1.2 關閉瀏覽器時移除所有 userscript 和 `GM_*`，從 shortcut 開啟時先裝回 userscript，再裝回 `GM_*`。
+  - 啟動時呼叫 `GM_*` 會拋出 `ReferenceError`，補丁裝不上，重新整理也一樣。
+  - 腳本等計算計畫或繪製面板時才讀 `GM_getValue`。
+- 測試以沒有 `GM_*` 和 `unsafeWindow` 的環境執行整個腳本；Torn PDA 上的面板要在手機上確認。
+
 ## REQ-008 — TickTick 請求
 
 - `api.ticktick.com` 的 CORS 回應 `access-control-allow-origin: *`，允許 `authorization` header。
@@ -136,7 +143,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 和網站計畫重疊的列照樣列出，由重疊鎖定處理。
   - kept free 讀自 `localStorage` 的 `uipref_dp_dial_kept_free`，網站把它接在 `busy` 後面。
 - 勾選框讀 `planDay` 結果中列在面板上的航班。
-- 啟動時刪除舊版存在瀏覽器的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks` 和 Tampermonkey storage `tickTickKeyBad`，需要 `@grant GM_deleteValue`。
+- 啟動時刪除舊版存在瀏覽器的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks`。
 - Turbopack chunk 有兩種格式：module list 直接放在 push 的陣列裡，或包在 IIFE 回傳的陣列裡；`usePref` 的 chunk 是後者。
 
 ## 測試範圍

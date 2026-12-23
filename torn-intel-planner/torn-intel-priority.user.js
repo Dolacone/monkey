@@ -1,13 +1,12 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.5.14
+// @version      1.5.15
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @run-at       document-start
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_deleteValue
 // @grant        unsafeWindow
 // ==/UserScript==
 
@@ -31,7 +30,6 @@
   const XANAX_PRICE_KEY = "xanaxFixedPrice";
   // Values earlier versions kept in this browser.
   const LEGACY_LOCAL_KEYS = ["tiPrioritySelection", "tiPriorityTickTickTasks"];
-  const LEGACY_GM_KEYS = ["tickTickKeyBad"];
   const TIMELINE_NOTE = "Site timeline follows within a minute.";
   const TASK_TAG = "tiPriority";
   const DM_KINDS = ["leave", "restock"];
@@ -315,7 +313,6 @@
     collapsed: false,
     keyOpen: false,
     xanaxOpen: false,
-    xanaxPrice: GM_getValue(XANAX_PRICE_KEY, null),
     hideBelowNow: true,
     checkedFirst: null,
     tickTickKeyBad: false,
@@ -326,7 +323,8 @@
       localStorage.removeItem(key);
     } catch {}
   }
-  for (const key of LEGACY_GM_KEYS) GM_deleteValue(key);
+  // No GM_* call at startup: Torn PDA can define them after this script runs.
+  const savedXanaxPrice = () => GM_getValue(XANAX_PRICE_KEY, null);
 
   const loadPins = () => {
     try {
@@ -350,7 +348,7 @@
 
   const planWithPriority = (planDay, args) => {
     const pins = loadPins();
-    const market = withXanaxPrice(state.market, state.xanaxPrice);
+    const market = withXanaxPrice(state.market, savedXanaxPrice());
     const earn = (c) => withEarnings(c, market, state.carry * state.carryMultiplierAt(c.departAt));
     const candidates = args.candidates.filter((c) => isPinned(pins, c) && !isUkNow(c)).map(earn);
     const ticket = candidates[0]?.ticket;
@@ -514,8 +512,7 @@
   };
 
   const saveXanaxPrice = () => {
-    state.xanaxPrice = xanaxPriceFrom(root.querySelector('[data-act="xanax-price"]').value);
-    GM_setValue(XANAX_PRICE_KEY, state.xanaxPrice);
+    GM_setValue(XANAX_PRICE_KEY, xanaxPriceFrom(root.querySelector('[data-act="xanax-price"]').value));
     state.xanaxOpen = false;
     state.replan?.();
     render();
@@ -799,7 +796,7 @@
       ${state.xanaxOpen ? `<div class="key"><input type="text" data-act="xanax-price" placeholder="Xanax fixed price, empty for bazaar"><button data-act="save-xanax">Save</button></div>` : ""}
       <div class="body"><section>${listHtml(view)}</section></div>
       <footer>
-        <div>${footerText(listed.length, total, withXanaxPrice(state.market, state.xanaxPrice))}</div>
+        <div>${footerText(listed.length, total, withXanaxPrice(state.market, savedXanaxPrice()))}</div>
         <div class="hint">DM = Discord leave DM ${state.leadMinutes}m before leave + restock DM</div>
         ${notes.map((note) => `<div class="msg">${note}</div>`).join("")}
       </footer>
