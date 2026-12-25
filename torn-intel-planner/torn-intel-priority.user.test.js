@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 
 const {
-  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+  pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
   tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
@@ -412,23 +412,33 @@ const jpn = { ...trip('jap', 206, at(13, 32), at(17, 21), 3202000), id: 'jap:206
 const haw = { ...trip('haw', 1485, at(13, 31), at(15, 37), 1354500), id: 'haw:1485:0' };
 const ids = (rows) => rows.map((c) => c.id);
 
-// REQ-002 #20: a row earning less per hour than the UK NOW row is below NOW; an equal rate is not, and without a NOW row nothing is.
-test('belowNow compares the per-hour profit with the UK NOW row', () => {
-  assert.equal(belowNow(jpn, nowRow), true);
-  assert.equal(belowNow(ukHeather, nowRow), false);
-  assert.equal(belowNow(haw, null), false);
+// REQ-002 #20: the hide standard is a full carry of Xanax sold in the UK over the UK round trip, at the price in use; no buy earning counts.
+test('ukXanaxPerHour is the Xanax sell earning per UK round-trip hour', () => {
+  const hours = (2 * 4560) / 3600;
+  assert.equal(ukXanaxPerHour(market, 4560e3, 28), ((858986 - 815000) * 28) / hours);
+  assert.equal(ukXanaxPerHour(withXanaxPrice(market, 810000), 4560e3, 28), ((858986 - 810000) * 28) / hours);
+  assert.equal(ukXanaxPerHour({ ...market, blackMarket: {} }, 4560e3, 28), 0);
 });
 
-// REQ-002 #20: with hiding on, JPN at 839k/h and HAW drop out next to a 846k/h NOW row; the NOW row and the equal-rate UK trip stay.
-test('shownRows hides rows below the NOW per-hour profit', () => {
-  const view = { feasible: [nowRow, haw, jpn, ukHeather], chosen: [], periodEnd: null };
-  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'uni:267:1']);
+// REQ-002 #20: with hiding on, only rows under the standard drop out; HAW at 645k/h stays although it earns less than the first row.
+const can = { ...trip('can', 206, at(13, 0), at(13, 38), 298000), id: 'can:206:1' };
+const minPerHour = () => 521000;
+test('shownRows hides rows earning less per hour than selling only Xanax in the UK', () => {
+  const view = { feasible: [nowRow, can, haw, jpn, ukHeather], chosen: [], periodEnd: null, minPerHour };
+  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'haw:1485:0', 'jap:206:0', 'uni:267:1']);
 });
 
-// REQ-002 #20: a checked row stays listed even below NOW, so it can still be unchecked and its DMs cancelled.
-test('shownRows keeps a checked row below NOW', () => {
-  const view = { feasible: [nowRow, haw, jpn], chosen: [haw], periodEnd: null };
-  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'haw:1485:0']);
+// REQ-002 #20: a UK trip that only sells Xanax earns exactly the standard, so it stays listed.
+test('shownRows keeps a UK trip that only sells Xanax', () => {
+  const sellOnly = ukNowTrip({ ...market, shop: { uni: [] } }, at(12, 0), 4560e3, 28, 'wlt', at(12, 0), ukPins);
+  const view = { feasible: [sellOnly], chosen: [], periodEnd: null, minPerHour: () => ukXanaxPerHour(market, 4560e3, 28) };
+  assert.deepEqual(ids(shownRows(view, true)), [sellOnly.id]);
+});
+
+// REQ-002 #20: a checked row stays listed even under the standard, so it can still be unchecked and its DMs cancelled.
+test('shownRows keeps a checked row under the hide standard', () => {
+  const view = { feasible: [nowRow, can, haw], chosen: [can], periodEnd: null, minPerHour };
+  assert.deepEqual(ids(shownRows(view, true)), ['uni:267:now', 'can:206:1', 'haw:1485:0']);
 });
 
 // REQ-002 #21 and #9, #13: with hiding off every profitable row in the period is listed; loss-making and out-of-period rows never are.

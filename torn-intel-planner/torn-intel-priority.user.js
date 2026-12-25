@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.5.15
+// @version      1.5.16
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -98,7 +98,12 @@
   const perHour = (t) => t.profit / ((t.returnAt - t.departAt) / 3600e3);
   const isProfitable = (t) => t.profit > 0;
   const inPeriod = (t, view) => view.periodEnd === null || t.departAt < view.periodEnd;
-  const belowNow = (c, now) => now !== null && perHour(c) < perHour(now);
+  // Profit per round-trip hour of a UK trip that sells a full carry of Xanax and buys nothing.
+  const ukXanaxPerHour = (market, flightMs, carry) => {
+    const xanax = (market.blackMarket.uni ?? []).find((i) => i.itemId === XANAX_ID);
+    const gain = xanax && market.bazaar[XANAX_ID] > 0 ? xanax.cost - market.bazaar[XANAX_ID] : 0;
+    return (gain * carry) / ((2 * flightMs) / 3600e3);
+  };
   // The Xanax time falls from LEAVE up to, but not including, BUY.
   const xanaxBeforeBuy = (c, xanaxAt) => xanaxAt !== null && c.departAt <= xanaxAt && xanaxAt < c.buyAt;
   // The first row leaves at the earliest departure, or at the Xanax time when it falls from LEAVE up to, but not including, BACK.
@@ -110,7 +115,7 @@
   const withoutKeptFree = (busy, keptFree) =>
     busy.filter((b) => !keptFree.some((k) => k.startAt === b.startAt && k.endAt === b.endAt));
   // Listed rows: flights in the site plan always; others profitable and in period, the first row in any period.
-  // With hideBelowNow, rows earning less per hour than the first row drop out unless checked.
+  // With hideBelowNow, rows earning less per hour than view.minPerHour(departAt) drop out unless checked.
   // Rows with the Xanax time between LEAVE and BUY drop out unless checked or first.
   const shownRows = (view, hideBelowNow, xanaxAt) => {
     const now = view.feasible.find(isUkNow) ?? null;
@@ -121,7 +126,7 @@
         inPlan(c) ||
         (isProfitable(c) &&
           (c === now || inPeriod(c, view)) &&
-          !(hideBelowNow && belowNow(c, now) && !checked(c)) &&
+          !(hideBelowNow && perHour(c) < view.minPerHour(c.departAt) && !checked(c)) &&
           !(xanaxBeforeBuy(c, xanaxAt) && c !== now && !checked(c))),
     );
   };
@@ -281,7 +286,7 @@
 
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
-      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, belowNow, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
+      pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
       tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
     };
     return;
@@ -358,6 +363,8 @@
       market && ukDepart !== null
         ? ukNowTrip(market, ukDepart, 1000 * flightSec, state.carry * state.carryMultiplierAt(ukDepart), ticket, Date.now(), pins)
         : null;
+    const minPerHour = (departAt) =>
+      market && flightSec ? ukXanaxPerHour(market, 1000 * flightSec, state.carry * state.carryMultiplierAt(departAt)) : 0;
     const listed = ukNow ? [...candidates, ukNow] : candidates;
     const restMs = Math.max(0, args.restMs ?? 0);
     const fixed = args.pinned ?? [];
@@ -385,7 +392,7 @@
     const firstView = state.view === null;
     const chosenIds = new Set([...result.trips, ...leftOut, ...firstPairs.flat()].map((t) => t.id));
     const chosen = feasible.filter((c) => chosenIds.has(c.id));
-    state.view = { feasible, chosen, fixed: plan, conflicts, restMs, periodEnd, hidden: candidates.length === 0 && added.length === 0 };
+    state.view = { feasible, chosen, fixed: plan, conflicts, restMs, periodEnd, minPerHour, hidden: candidates.length === 0 && added.length === 0 };
     if (firstView) {
       refreshMarket();
       loadLeadMinutes();

@@ -2,7 +2,7 @@
 
 ## 情境
 
-> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者要所有航班在同一個列表、以 DEST 區分，「list by day period」，標題顯示目前狀態，每列同時看到「profit per run」和每小時利潤，而且「只顯示正收益的項目」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行」；每小時利潤比它低的航班要能隱藏。第一列和 Xanax CD 重疊時，改在 Xanax CD 結束時出發，並「show that row in brown background color」。
+> 網站沒有一個簡單清潔的面板，可以「list possible flights (Japan Xanax & Canada Xanax)」。使用者要所有航班在同一個列表、以 DEST 區分，「list by day period」，標題顯示目前狀態，每列同時看到「profit per run」和每小時利潤，而且「只顯示正收益的項目」。UK 也要有「現在出發」的航班：買「現在過去能買到的」，「排在第一行」。每小時利潤「比單純 UK sell xanax 少」的航班要能隱藏。第一列和 Xanax CD 重疊時，改在 Xanax CD 結束時出發，並「show that row in brown background color」。
 
 ## 行為
 
@@ -64,9 +64,10 @@
       - 抵達前有補貨時，補貨後的庫存也算進抵達時的庫存。
     - 第一列不受睡眠時段限制。
 
-### 低於 NOW 的航班
+### 低於 UK 賣 Xanax 的航班
 
-20. 隱藏開啟時，面板不列出每小時利潤低於第一列的航班。
+20. 隱藏開啟時，面板不列出每小時利潤低於「UK 只賣 Xanax」的航班。
+    - 「UK 只賣 Xanax」的每小時利潤，是飛一趟 UK 賣出整趟攜帶量的 Xanax、不買東西回來的利潤，除以 UK 來回時數。
     - 已勾選的航班照樣列出。
 21. header 的收合按鈕左邊有 `<NOW` 按鈕，按一下切換隱藏開啟或關閉。
     - 頁面載入時，隱藏是開啟的。

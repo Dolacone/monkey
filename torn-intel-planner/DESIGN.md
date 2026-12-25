@@ -109,9 +109,11 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - restock task 的時間取 `/api/foreign-stock/live` 該物品的 `restockAt`；時間已過或沒有時只建 leave task。
 - 沒有物品可買時，`units` 是 0，BUY 顯示 `N/A`。
 
-## REQ-002 — 低於 NOW 的航班
+## REQ-002 — 低於 UK 賣 Xanax 的航班
 
-- 門檻取可飛航班中第一列（`uni` `:now`）的每小時利潤；沒有這一列時不隱藏任何航班。
+- 門檻由 `ukXanaxPerHour` 計算：UK Black Market 的 Xanax 價減去使用中的 Xanax 價，乘攜帶量，除以兩倍的 `FLIGHT_SEC.uni`。
+  - 攜帶量用該航班出發時間的 `carryMultiplierAt`，和該航班的 sell earning 一致。
+  - 還沒讀到價格，或沒有候選航班可判斷機票種類時，門檻是 0，不隱藏任何航班。
 - 隱藏開關存在頁面記憶體，重新整理後回到開啟。
 - 隱藏只影響面板列表，不影響網站計畫和 footer。
 
@@ -138,7 +140,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
   - 網站的 export 物件載入後凍結，只能在 `document-start` 包裝。
 - 第一列以外的航班，勾選時把 slot 加入 `dp_added_trips`，取消時移除同一補貨週期的 slot。
   - 腳本不寫 `dp_removed_trips`：網站把其中的 slot 從候選排除，這趟就不會再出現在面板。
-- 網站計畫中的航班（`planDay` 的 `pinned` 中有物品的）不經可飛判斷，也不受利潤、時段、低於 NOW、Xanax 時間的條件限制。
+- 網站計畫中的航班（`planDay` 的 `pinned` 中有物品的）不經可飛判斷，也不受利潤、時段、低於 UK 賣 Xanax、Xanax 時間的條件限制。
 - 可飛判斷傳給網站的 busy 不含網站計畫中的航班，也不含 Dial 的 kept free 時段。
   - 和網站計畫重疊的列照樣列出，由重疊鎖定處理。
   - kept free 讀自 `localStorage` 的 `uipref_dp_dial_kept_free`，網站把它接在 `busy` 後面。
@@ -148,7 +150,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 NOW 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 UK 賣 Xanax 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。
