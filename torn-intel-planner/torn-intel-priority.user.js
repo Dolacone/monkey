@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.5.16
+// @version      1.5.17
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -13,6 +13,7 @@
 (() => {
   // Turbopack module ids and export names in torn-intel's current build.
   const PLAN_MODULE = 249186; // "X" planDay(args), "T" buildCandidates(sources, opts), "p" checkTrips(trips, args, busy)
+  const SOURCE_MODULE = 460344; // "c" buildSources(live, opts) -> { sources, rejections }
   const PREF_MODULE = 396814; // "p" usePref(key, fallback, validate) -> { value, setValue }
 
   const ADDED_PREF = "dp_added_trips";
@@ -198,6 +199,20 @@
     if (c.expectedProfit !== undefined) trip.expectedProfit = buy(c.expectedUnits ?? c.units, c.expectedProfit) + sell;
     return trip;
   };
+  // The site drops items that lose money at its own prices. Pinned ones are built again with the objective that skips that check.
+  const withLossSources = (build, live, opts, pins) => {
+    const built = build(live, opts);
+    const lost = (r) => r.reason === "unprofitable" && isPinned(pins, r);
+    if (!built.rejections.some(lost)) return built;
+    const isLost = (country, itemId) => built.rejections.some((r) => lost(r) && r.country === country && r.itemId === itemId);
+    const countries = live.countries.map((c) => ({ ...c, items: c.items.filter((i) => isLost(c.yataCode, i.itemId)) }));
+    const again = build({ ...live, countries }, { ...opts, objective: "stockUp" });
+    return {
+      ...built,
+      sources: [...built.sources, ...again.sources],
+      rejections: [...built.rejections.filter((r) => !lost(r)), ...again.rejections],
+    };
+  };
   // Shelf stock at arrival: drained at drainPerMin from now; each restock after now and up to arrival (restockAt, then every restockIntervalMin) adds restockQty to what is left.
   const stockAtArrival = (i, now, arriveAt) => {
     let stock = i.quantity;
@@ -287,7 +302,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
+      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
     };
     return;
   }
@@ -404,6 +419,8 @@
     scheduleRender();
     return result;
   };
+
+  const wrapBuildSources = (build) => (live, opts) => withLossSources(build, live, opts, loadPins());
 
   const wrapBuildCandidates = (build) => (sources, opts) => {
     state.carry = opts.carry ?? 0;
@@ -887,6 +904,7 @@
 
   const EXPORT_PATCHES = {
     [PLAN_MODULE]: { X: wrapPlanDay, T: wrapBuildCandidates, p: keepCheckTrips },
+    [SOURCE_MODULE]: { c: wrapBuildSources },
     [PREF_MODULE]: { p: keepPlanPrefs },
   };
 

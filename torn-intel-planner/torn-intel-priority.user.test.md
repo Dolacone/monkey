@@ -34,6 +34,7 @@ Run with `node --test` in this folder.
   - REQ-008 條件 3：帶上買的物品的補貨時間，物品沒有補貨時間時是 `null`。
 - `sellPick`（REQ-009 條件 3）：挑國外價高於 bazaar 價最多的 Black Market 物品，UK 是 Xanax 而不是 Cannabis，沒有賺錢的物品時不挑。
 - `marketFrom`（REQ-009 條件 3）：從 torn-intel 的回應取 bazaar 價和各國 Black Market 物品的國外價，非 Black Market 物品和沒有 bazaar 價的物品不收。各國全部物品另外保留現在庫存、每分鐘消耗量、補貨時間、平均補貨量和補貨間隔，消耗量優先取 `currentDrainRatePerMin`，沒有補貨時間時是 `null`。
+- `withLossSources`（REQ-009 條件 1）：網站因虧錢丟掉的 CAN Xanax 已釘選時保留；沒釘選的虧錢物品和沒有價格的物品照樣丟掉。
 - `footerText`（REQ-009 條件 4）：總利潤後面加上 Xanax 的 bazaar 價，例如 `1 selected · +$2.5m (with Xanax $825,000)`；只有其他物品的 bazaar 價或價格還沒讀到時，不加括號。
 - `withXanaxPrice`（REQ-009 條件 5）：固定價 $810,000 時，Japan Xanax 的 buy earning 是 $3,071,544，UK 航班的 Xanax sell earning 是 $1,371,608，footer 顯示 `$810,000`；原本的價格表不被改動；沒有固定價時用 bazaar 價。
 - `xanaxPriceFrom`（REQ-009 條件 5）：`810000` 和 `$810,000` 都讀成 810000，空白輸入清除固定價。

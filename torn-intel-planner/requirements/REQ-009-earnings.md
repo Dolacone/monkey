@@ -9,6 +9,7 @@
 1. 每趟航班的利潤是 buy earning 加 sell earning。
    - 面板的 PROFIT 和 footer 總利潤都用這個利潤。
    - 不採用網站 Prices 的價格設定。
+   - 網站用 Prices 的價格算出虧錢的優先組合航班，面板照樣用這個利潤決定要不要列出。
 2. buy earning 是 bazaar 價減國外價，乘上這趟買的數量。
 3. 每趟航班帶目的地 sell earning 最高的 Black Market 物品去賣：sell earning 是該物品的國外價減 bazaar 價，乘上這趟的攜帶量。
    - 目的地沒有國外價高於 bazaar 價的 Black Market 物品時，這趟不帶物品出去，sell earning 是 0。

@@ -35,6 +35,7 @@
 | `249186.X` | planDay(args) | 排程補丁 |
 | `249186.T` | buildCandidates(sources, opts) | 記錄攜帶量與提早抵達設定 |
 | `249186.p` | checkTrips(trips, args, busy) | 可飛判斷補丁 |
+| `460344.c` | buildSources(live, opts) | 航班來源補丁 |
 | `396814.p` | usePref(key, fallback, validate) | 網站計畫寫入補丁：記下 `dp_added_trips` 的 `value` 和 `setValue` |
 
 - 腳本只替換格式為 `[名稱, 0, 函式]` 的 export 項目。
@@ -94,7 +95,7 @@
 
 - 模組 id 與 export 名稱是網站目前 build 的值。
   - 網站重新 build 後可能改變。
-  - `window.__tiPriority.patched` 少於 4 項時，到網站新的 chunk 找回對應的模組與 export。
+  - `window.__tiPriority.patched` 少於 5 項時，到網站新的 chunk 找回對應的模組與 export。
 - 第一列以航班 id 結尾為 `:now`、國家為 `uni` 判斷。
 - 網站候選航班裡國家為 `uni`、id 結尾為 `:now` 的航班不列出，面板第一列由腳本從 `/api/foreign-stock/live` 產生。
 - `uipref_dp_favorites` 是網站 `prefs.dp_favorites` 的本機副本，key 名稱由網站決定。

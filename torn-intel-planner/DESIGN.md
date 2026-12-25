@@ -72,6 +72,9 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 買的物品的國外價取候選航班的 `cashRequired / units`。
 - 賣的物品只看 `/api/foreign-stock/shops` 的 `blackMarket`，國外價取 `/api/foreign-stock/live` 該國該物品的 `cost`。
 - 價格每 120 秒更新，更新後重算面板，網站計畫在網站下一次排程時跟上。
+- 網站產生候選航班前，會用 Prices 的價格丟掉每件利潤不大於 0 的物品（`rejections` 的 `unprofitable`）。
+  - 航班來源補丁把其中的優先組合用 `objective: "stockUp"` 再產生一次，網站的這個模式不檢查利潤。
+  - 網站自己的每件利潤不變。
 - 價格讀到之前，候選航班沿用網站的利潤。
 - 買的物品沒有 bazaar 價時，buy earning 沿用網站的利潤。
 - footer 的 Xanax 價是 item 206 的 bazaar 價，和利潤計算同一來源；價格讀到之前，footer 只顯示趟數和總利潤。
@@ -150,7 +153,7 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 UK 賣 Xanax 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 UK 賣 Xanax 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、網站因虧錢丟掉的優先組合的保留、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。

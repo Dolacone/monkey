@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const {
   pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, ukNowTrip, canFly,
+  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -237,6 +237,40 @@ test('withXanaxPrice makes every calculation use the fixed Xanax price', () => {
   assert.equal(market.bazaar[206], 815000);
   assert.equal(withXanaxPrice(market, null), market);
   assert.equal(withXanaxPrice(null, 810000), null);
+});
+
+// REQ-009 #1: with the site price at 830,000, CAN Xanax at 842,181 loses money for the site; pinned, it still reaches the panel, which decides by its own profit.
+test('withLossSources keeps pinned items the site drops as unprofitable', () => {
+  // Same drop rules as the site: no price first, then profit unless the objective is stockUp.
+  const build = (live, { objective }) => {
+    const sources = [];
+    const rejections = [];
+    for (const { yataCode: country, items } of live.countries) {
+      for (const { itemId, profitPerItem } of items) {
+        if (profitPerItem === null) rejections.push({ country, itemId, reason: 'no-price' });
+        else if (objective !== 'stockUp' && profitPerItem <= 0) rejections.push({ country, itemId, reason: 'unprofitable' });
+        else sources.push({ country, itemId, profitPerItem });
+      }
+    }
+    return { sources, rejections };
+  };
+  const live = {
+    countries: [
+      { yataCode: 'can', items: [{ itemId: 206, profitPerItem: -12181 }, { itemId: 261, profitPerItem: 6964 }, { itemId: 198, profitPerItem: -4571 }] },
+      { yataCode: 'uni', items: [{ itemId: 206, profitPerItem: -79780 }, { itemId: 268, profitPerItem: null }] },
+    ],
+  };
+  const pins = [{ country: 'can', itemId: 206 }, { country: 'can', itemId: 261 }, { country: 'uni', itemId: 268 }];
+  const built = withLossSources(build, live, { objective: 'profit' }, pins);
+  assert.deepEqual(built.sources, [
+    { country: 'can', itemId: 261, profitPerItem: 6964 },
+    { country: 'can', itemId: 206, profitPerItem: -12181 },
+  ]);
+  assert.deepEqual(built.rejections, [
+    { country: 'can', itemId: 198, reason: 'unprofitable' },
+    { country: 'uni', itemId: 206, reason: 'unprofitable' },
+    { country: 'uni', itemId: 268, reason: 'no-price' },
+  ]);
 });
 
 // REQ-009 #5: the typed price is saved as a number; an empty input clears the fixed price.
