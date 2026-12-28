@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn: Quick Purchase
 // @namespace    quick-purchase
-// @version      1.7.0
+// @version      1.7.1
 // @description  Per-country self-hosp, sell and buy choices; alert when the target abroad item restocks; each click on the travel message bar (or q / space) packs at the travel agency, self-hosps in flight, and abroad meds out, sells the packed item, and buys the target
 // @author       Dolacone
 // @match        https://www.torn.com/page.php?sid=travel*
@@ -94,6 +94,35 @@
     Switzerland: 'swi', Japan: 'jap', China: 'chi', UAE: 'uae', 'South Africa': 'sou',
   };
 
+  // REQ-007 #3: Torn's item id of every buy choice.
+  const ITEM_IDS = {
+    '9mm Uzi': 108, 'African Violet': 282, 'Afro Comb': 406, 'AK-47': 26, 'Aluminum Plate': 1348, 'Ambergris Lump': 1495, 'ArmaLite M-15A4': 399, Axe: 8,
+    'Banana Orchid': 617, 'Basalt Point': 1502, 'Bear Gall': 1484, 'Bearer Bond': 1482, Bikini: 624, 'Blank Casino Chips': 327, Blowgun: 244, 'Bo Staff': 245,
+    'Bolt Cutters': 159, 'Bonded Latex': 1333, 'Bottle of Sake': 294, 'Bottle of Tequila': 426, 'BT MP9': 233, 'Bushmaster Carbon 15': 241, 'Camel Plushie': 384, Cannabis: 196,
+    'Card Skimmer': 1125, 'Ceibo Flower': 271, 'Chain Whip': 234, 'Chalcedony Point': 1503, 'Chamois Plushie': 273, 'Cherry Blossom': 277, 'Chert Point': 1501, Chopsticks: 429,
+    'Claymore Mine': 229, 'Claymore Sword': 217, 'Cobra Derringer': 177, 'Coconut Bra': 430, 'Combat Boots': 653, 'Combat Gloves': 654, 'Combat Helmet': 651, 'Combat Pants': 652,
+    'Combat Vest': 332, Compass: 407, 'Construction Helmet': 643, 'Counterfeit Manga': 1492, 'Crazy Straw': 432, 'Cricket Bat': 438, Crocus: 263, Crossbow: 218,
+    Dahlia: 260, 'Dart Board': 431, 'Desert Eagle': 20, 'Diamond Bladed Knife': 614, 'Diving Gloves': 626, 'Dog Treats': 1361, 'Dozen White Roses': 435, Ecstasy: 197,
+    Edelweiss: 272, 'Elephant Statue': 280, 'Enfield SA-80': 219, 'Ephedrine Powder': 1489, 'Ergotamine Ampoule': 1491, 'Fire Hydrant': 410, Fireworks: 246, Flail: 397,
+    'Flak Jacket': 178, Flamethrower: 255, 'Flare Gun': 230, 'Flash Grenade': 222, 'Flexible Body Armor': 334, Flippers: 622, 'Frying Pan': 439, 'Glow Stick': 437,
+    'Gold Laptop': 381, 'Gold Plated AK-47': 382, Grenade: 220, Guandao: 400, Handbag: 387, Harpoon: 613, Heather: 267, 'Heckler & Koch SL8': 231,
+    HEG: 242, 'Hockey Stick': 262, 'Hydrochloric Acid': 1249, 'Ice Pick': 402, Inkwell: 1246, Insulin: 1483, 'Ithaca 37': 252, Jackhammer: 223,
+    'Jade Buddha': 275, 'Jaguar Plushie': 258, 'Kabuki Mask': 278, Kama: 236, Katana: 247, Ketamine: 198, 'Kevlar Gloves': 640, 'Knuckle Dusters': 4,
+    Kodachi: 237, 'Large Suitcase': 421, 'Leather Bullwhip': 110, Lighter: 1466, 'Lion Plushie': 281, 'Liquid Body Armor': 333, 'Lorcin 380': 253, LSD: 199,
+    'M249 SAW': 31, Macana: 391, 'Mag 7': 225, 'Magnesium Shavings': 1462, 'Maneki Neko': 279, 'Mayan Statue': 259, 'Medium Suitcase': 420, 'Metal Nunchaku': 395,
+    'Meteorite Fragment': 1488, Minigun: 63, 'Model Space Ship': 411, 'Monkey Plushie': 269, 'Mountie Hat': 413, 'Natural Pearls': 1496, 'Naval Cutlass': 615, 'Nessie Plushie': 266,
+    'Neumune Tablet': 361, 'Ninja Claws': 111, 'Ninja Star': 239, 'Nodding Turtle': 620, 'Obsidian Point': 1499, Opium: 200, Orchid: 264, 'Outer Tactical Vest': 50,
+    'Panda Plushie': 274, 'Pangolin Scales': 1494, 'Paper Weight': 416, 'Patagonian Fossil': 1487, PCP: 201, 'Pele Charm': 265, Peony: 276, 'Pink Mac-10': 388,
+    'Potassium Nitrate': 1264, 'Printing Paper': 326, 'Proda Sunglasses': 414, 'PVC Cards': 328, 'Qsz-92': 248, 'Quartz Point': 1504, 'Quartzite Point': 1500, 'Raw Ivory': 358,
+    'Red Fox Plushie': 268, 'Safety Boots': 645, 'Safrole Oil': 1490, Sai: 238, 'Samurai Sword': 11, Sensu: 433, Sextant: 408, 'Shark Fin': 1485,
+    'Ship in a Bottle': 415, Shrooms: 203, 'SIG 552': 398, 'SKS Carbine': 249, 'Small Suitcase': 419, 'Smoke Grenade': 226, Snorkel: 621, Snowboard: 436,
+    'Soccer Ball': 270, Spear: 227, Speed: 204, Speedo: 623, 'Sports Shades': 412, 'Sports Sneakers': 386, 'Springfield 1911': 99, 'Steel Drum': 619,
+    'Stick Grenade': 221, 'Stick of Dynamite': 335, 'Stingray Plushie': 618, 'Sumo Doll': 427, 'Swiss Army Knife': 224, "Tailor's Dummy": 418, Taser: 175, Taurus: 243,
+    'Tavor TAR-21': 612, 'Tear Gas': 256, 'Throwing Knife': 257, 'Tiger Bone Powder': 1498, 'Trench Coat': 107, 'Tribulus Omanense': 385, Trout: 616, 'Turtle Shell': 1486,
+    'Twin Tiger Hooks': 250, 'Type 98 Anti Tank': 240, 'Uncut Diamonds': 1497, 'Vektor CR-21': 228, Vicodin: 205, Wetsuit: 625, 'Whale Meat': 1493, 'Wolverine Plushie': 261,
+    'Wooden Nunchaku': 235, 'Wushu Double Axes': 251, 'WWII Helmet': 641, Xanax: 206, 'Yakitori Lantern': 434, 'Yucca Plant': 409, 'Zip Ties': 1429,
+  };
+
   // REQ-007 #1: "#qpRestock=<country>.<itemId>.<unix seconds>,..." as { "<country>.<itemId>": seconds }; null without it.
   function restockFromHash(hash) {
     const list = /^#qpRestock=(.+)$/.exec(hash)?.[1];
@@ -102,12 +131,21 @@
     return entries.length ? Object.fromEntries(entries) : null;
   }
 
+  function tornTime(at) {
+    return new Date(at * 1000).toISOString().slice(11, 16);
+  }
+
+  // REQ-007 #3: "<item> (<Torn time HH:MM>)"; only the item when there is no time ahead.
+  function buyOptionText(name, at, now) {
+    return at > now / 1000 ? `${name} (${tornTime(at)})` : name;
+  }
+
   // REQ-007 #2: "<minutes>:<seconds> (<Torn time HH:MM>)"; empty when there is no time ahead.
   function restockText(at, now) {
     const left = Math.ceil(at - now / 1000);
     if (!(left > 0)) return '';
     const two = (n) => String(n).padStart(2, '0');
-    return `${two(Math.floor(left / 60))}:${two(left % 60)} (${new Date(at * 1000).toISOString().slice(11, 16)})`;
+    return `${two(Math.floor(left / 60))}:${two(left % 60)} (${tornTime(at)})`;
   }
 
   // ---- Restock (REQ-006 #1) ----
@@ -206,7 +244,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, restockFromHash, restockText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
+    module.exports = { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, ITEM_IDS, restockFromHash, restockText, buyOptionText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
     return;
   }
 
@@ -508,6 +546,7 @@
     if (country === shownCountry) return;
     shownCountry = country;
     box.replaceChildren(...settingsTable(country));
+    renderBuyOptions();
   }
 
   function renderAgencyBar() {
@@ -519,6 +558,15 @@
     el.className = 'qp-bar';
     el.textContent = 'Quick Purchase: click (or q / space) to pack the next item';
     box.after(el);
+  }
+
+  // REQ-007 #3: the option values stay the item names, so the saved choice is unchanged.
+  function renderBuyOptions() {
+    const code = COUNTRY_CODES[shownCountry];
+    for (const option of document.querySelectorAll('#qp-buy option')) {
+      const text = buyOptionText(option.value, restockTimes[`${code}.${ITEM_IDS[option.value]}`], Date.now());
+      if (option.textContent !== text) option.textContent = text;
+    }
   }
 
   // REQ-007 #2: the item id comes from the name button, which every row has, sold out or not.
@@ -564,5 +612,8 @@
   document.addEventListener('keyup', onKeyUp, true);
   new MutationObserver(onMutation).observe(document.body, { childList: true, characterData: true, subtree: true });
   onMutation();
-  setInterval(renderRestock, 1000);
+  setInterval(() => {
+    renderRestock();
+    renderBuyOptions();
+  }, 1000);
 })();

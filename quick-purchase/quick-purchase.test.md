@@ -17,6 +17,8 @@ Run with `node --test` in this folder.
 - `restockFromHash`（REQ-007 條件 1）：讀出網址帶的補貨時間；網址沒有這份資料時是 `null`。
 - `COUNTRY_CODES`（REQ-007 條件 2）：和 `COUNTRY_ITEMS` 的國家相同。
 - `restockText`（REQ-007 條件 2）：剩 13 秒顯示 `00:13 (18:21)`，剩 190 分鐘顯示 `190:00 (18:21)`；時間已過或沒有時間時是空字串。
+- `ITEM_IDS`（REQ-007 條件 3）：每個 buy 選項都有各自的商品 ID。
+- `buyOptionText`（REQ-007 條件 3）：顯示 `Heather (18:21)`；時間已過或沒有時間時只有商品名稱。
 - `parseStock`：stock 格文字解析成數字，含 `stock` 標籤與千分位逗號。
 - `isRestock`（REQ-006 條件 1）：第一次讀數大於 0、任何增加都觸發。
   - 減少與不變不觸發。

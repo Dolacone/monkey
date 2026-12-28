@@ -92,6 +92,7 @@
 - 整頁背景改 `document.body.style.backgroundColor`。
   - 補貨提醒與現金不足提醒共用紅色背景。
 - 商品名稱按鈕後面插入 `span.qp-restock`，顯示補貨時間。
+- `#qp-buy` 的選項文字加上預期時間，`value` 維持商品名稱。
 - `#travel-root` 前面插入 `div.qp-settings`。
 - 旅行社時，`div.qp-settings` 後面插入 `div.qp-bar`，離開旅行社時移除。
 

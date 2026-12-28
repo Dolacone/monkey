@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, restockFromHash, restockText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
+const { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, ITEM_IDS, restockFromHash, restockText, buyOptionText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
 
 const CFG = { target: 'Xanax', sell: 'Vicodin', hosp: 'Blood Bag : A+', med: 'Blood Bag : O+' };
 
@@ -60,6 +60,22 @@ test('restockText shows the countdown and the expected Torn time', () => {
   assert.equal(restockText(at, at * 1000), '');
   assert.equal(restockText(at, (at + 60) * 1000), '');
   assert.equal(restockText(undefined, at * 1000), '');
+});
+
+// REQ-007 #3: an item without an id would never show its time.
+test('ITEM_IDS has a distinct id for every buy choice', () => {
+  const names = [...new Set(Object.values(COUNTRY_ITEMS).flatMap((c) => c.buy))].sort();
+  assert.deepEqual(Object.keys(ITEM_IDS).sort(), names);
+  assert.equal(new Set(Object.values(ITEM_IDS)).size, names.length);
+  assert.equal(ITEM_IDS.Heather, 267);
+});
+
+// REQ-007 #3: the item and its expected Torn time (UTC); only the item when the time is missing or past.
+test('buyOptionText adds the expected Torn time to the item', () => {
+  const at = Date.UTC(2026, 11, 28, 18, 21) / 1000;
+  assert.equal(buyOptionText('Heather', at, (at - 13) * 1000), 'Heather (18:21)');
+  assert.equal(buyOptionText('Heather', at, at * 1000), 'Heather');
+  assert.equal(buyOptionText('Heather', undefined, at * 1000), 'Heather');
 });
 
 test('parseStock reads the stock cell text including the screen-reader label', () => {
