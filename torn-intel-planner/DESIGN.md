@@ -151,9 +151,17 @@ Module ids, request formats, and stored keys are in `torn-intel-priority.user.md
 - 啟動時刪除舊版存在瀏覽器的 `localStorage` `tiPrioritySelection`、`tiPriorityTickTickTasks`。
 - Turbopack chunk 有兩種格式：module list 直接放在 push 的陣列裡，或包在 IIFE 回傳的陣列裡；`usePref` 的 chunk 是後者。
 
+## REQ-010 — 補貨時間經網址帶到 Torn
+
+- Torn 頁面讀不到 torn-intel。
+  - Torn 的 CSP `connect-src` 擋下頁面對 torn-intel.com 的請求。
+  - Torn PDA 的 app 請求不帶瀏覽器的登入，`/api/foreign-stock/live` 沒有登入時回 401。
+  - `/api/travel/cat-assist` 只接受 CAT Script，其他 `source` 回 426。
+- 資料放在網址的 `#` 後面，不會送到 Torn 的伺服器。
+
 ## 測試範圍
 
-- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 UK 賣 Xanax 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、網站因虧錢丟掉的優先組合的保留、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、kept free 時段不擋航班。
+- `torn-intel-priority.user.test.js` 涵蓋：優先組合比對、列表排序與第一列、第一列的 `NOW` 與出發時刻、第一列略過睡眠時段理由、第一列的物品挑選與抵達時庫存、低於 UK 賣 Xanax 的航班隱藏與已勾選例外、第一列等 Xanax 時間出發、LEAVE 到 BUY 之間有 Xanax 時間的航班隱藏與已勾選和第一列例外、第一列不受範圍限制、只列利潤大於 0 的航班、PROFIT 文字、DEST 縮寫、header 狀態文字、Xanax 與 OC 線的位置、OC 標色範圍、DM 底色、TickTick task 名稱與時間、buy earning 與 sell earning 的計算、網站因虧錢丟掉的優先組合的保留、Black Market 物品的挑選、footer 的 Xanax 價、Xanax 固定價、API 按鈕的顯示條件、網站計畫 slot 的加入與移除、衝突航班的找回與 footer 文字、第一列勾選只對那一趟有效、第一列 BUY 的 `N/A`、網站計畫的航班一律列出、TickTick task content 的 key 與比對、第一列 restock task 的時間、帶到 Torn 的補貨時間格式、kept free 時段不擋航班。
 - 以下在 torn-intel 實際頁面手動確認：
   - 模組補丁是否生效（`window.__tiPriority.patched`）。
   - 排程結果和面板版面。

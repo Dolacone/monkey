@@ -57,6 +57,10 @@
 | `/api/foreign-stock/live` | GET | 讀 `countries[].yataCode` 與 `items[].itemId`、`cost`、`quantity`、消耗率、`restockAt`、`avgRestockQty`、`intervalAvgMin`，作為國外價、第一列的物品挑選和 restock task 時間 |
 | `/api/foreign-stock/shops` | GET | 讀 `blackMarket`（`<國家>:<itemId>`），判斷 Black Market 物品 |
 
+- 按 `Torn` 時另外讀一次 `/api/foreign-stock/live`，再開啟 `https://www.torn.com/page.php?sid=travel#qpRestock=<資料>`。
+  - 資料是 `<yataCode>.<itemId>.<補貨時間的 unix 秒數>`，以逗號分隔，例如 `uni.268.1798481520,jap.206.1798491840`。
+  - 讀不到時不開啟，footer 顯示 `Could not read the restock times. Try again.`。
+  - 讀取這份資料的是 `quick-purchase.js`，兩邊的格式必須相同。
 - 只有 `source` 為 `plan`、而且有 `targetAt` 的提醒算 plan DM。
 - `plan-alerts` 每次 POST 都會取代同一種的所有 plan DM。
   - 腳本送出時附上其他航班已設的 plan DM。

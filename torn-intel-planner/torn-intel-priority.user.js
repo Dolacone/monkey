@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.5.17
+// @version      1.6.0
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -24,7 +24,9 @@
   const PLAN_ALERTS_URL = "/api/foreign-stock/plan-alerts";
   const TRAVEL_URL = "/api/foreign-stock/my-travel";
   const CHECKPOINTS_URL = "/api/travel/checkpoints";
-  const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", "/api/foreign-stock/live", "/api/foreign-stock/shops"];
+  const LIVE_URL = "/api/foreign-stock/live";
+  const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", LIVE_URL, "/api/foreign-stock/shops"];
+  const TORN_TRAVEL_URL = "https://www.torn.com/page.php?sid=travel";
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
   const TICKTICK_INBOX_PATH = "/project/inbox/data";
   const TICKTICK_KEY = "tickTickApiKey";
@@ -155,6 +157,12 @@
     `${destOf(a.country)} ${leaveText(a, windowStart)} overlaps ${destOf(b.country)} ${leaveText(b, windowStart)}. Uncheck one.`;
   // The first row with nothing to buy at landing shows N/A.
   const buyText = (c) => (isUkNow(c) && !(c.units > 0) ? "N/A" : hm(c.buyAt));
+  // The restock times Quick Purchase reads from the URL: "<country>.<itemId>.<unix seconds>" entries joined by commas.
+  const restockHash = (live) =>
+    `#qpRestock=${(live.countries ?? []).flatMap((c) =>
+      c.items.filter((i) => Date.parse(i.restockAt ?? "") > 0).map((i) => `${c.yataCode}.${i.itemId}.${Math.round(Date.parse(i.restockAt) / 1000)}`),
+    ).join(",")}`;
+
   // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now, drain per minute and restock time; blackMarket: the Black Market part of shop.
   const marketFrom = (bazaarPrices, live, shops) => {
     const black = new Set(shops.blackMarket ?? []);
@@ -302,7 +310,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
+      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
     };
     return;
   }
@@ -649,6 +657,17 @@
     } catch {}
   };
 
+  const openTorn = async () => {
+    try {
+      const res = await fetch(LIVE_URL);
+      if (!res.ok) throw new Error(LIVE_URL);
+      location.assign(TORN_TRAVEL_URL + restockHash(await res.json()));
+    } catch {
+      state.message = "Could not read the restock times. Try again.";
+      render();
+    }
+  };
+
   const refreshTravel = async () => {
     try {
       const res = await fetch(TRAVEL_URL);
@@ -812,6 +831,7 @@
       <header>
         <span class="title">Trips <span class="mode">${statusText(state.travel, view.feasible[0]?.ticket ?? "airstrip", Date.now())}</span></span>
         ${showApiButton(!!GM_getValue(TICKTICK_KEY, ""), state.tickTickKeyBad) ?`<button data-act="api">API</button>` : ""}
+        <button data-act="torn">Torn</button>
         <button data-act="xanax">Xanax</button>
         <button data-act="now"${state.hideBelowNow ? ' class="on"' : ""}>&lt;NOW</button>
         <button data-act="collapse">${state.collapsed ? "+" : "-"}</button>
@@ -843,6 +863,7 @@
         render();
       }
       if (el.dataset.act === "save") saveApiKey();
+      if (el.dataset.act === "torn") openTorn();
       if (el.dataset.act === "xanax") {
         state.xanaxOpen = true;
         render();

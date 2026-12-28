@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const {
   pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
+  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -672,6 +672,15 @@ test('conflictPairs and conflictText name both trips, the earlier LEAVE first', 
   const [pair] = conflictPairs([hawMoved], [japTrip], 0);
   assert.equal(conflictText(pair, at(15, 0)), 'HAW 17:37 overlaps JPN 19:13. Uncheck one.');
   assert.deepEqual(conflictPairs([japTrip], [hawMoved], 0), [pair]);
+});
+
+// REQ-010 #2: the Torn button carries every country's restock times; Quick Purchase reads this format.
+test('restockHash lists country, item and restock time, leaving out items without one', () => {
+  const live = { countries: [
+    { yataCode: 'uni', items: [{ itemId: 268, restockAt: '2026-12-28T18:12:00.400Z' }, { itemId: 206, restockAt: null }] },
+    { yataCode: 'jap', items: [{ itemId: 206, restockAt: '2026-12-28T21:04:00Z' }] },
+  ] };
+  assert.equal(restockHash(live), '#qpRestock=uni.268.1798481520,jap.206.1798491840');
 });
 
 // REQ-006 #1: after its browser is closed and reopened, Torn PDA runs this script before it defines GM_*.

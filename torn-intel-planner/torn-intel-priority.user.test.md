@@ -72,4 +72,5 @@ Run with `node --test` in this folder.
   - 人在國外顯示所在國家和最晚回程時間：Hawaii 的 WLT 在 14:25 出發顯示 `return at 15:28`，Japan 的 airstrip 顯示 `16:55`。
   - 人在 Torn 顯示 `in Torn`。
   - 還沒讀到飛行狀態時不顯示。
+- `restockHash`（REQ-010 條件 2）：各國商品的補貨時間轉成 Quick Purchase 讀的格式，沒有補貨時間的商品不收。
 - 啟動（REQ-006 條件 1）：`GM_*` 和 `unsafeWindow` 還不存在時，腳本不出錯，`249186.X` 補丁照樣裝上。
