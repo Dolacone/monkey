@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const { COUNTRY_ITEMS, itemsFor, barCountry, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
+const { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, restockFromHash, restockText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey } = require('./quick-purchase.js');
 
 const CFG = { target: 'Xanax', sell: 'Vicodin', hosp: 'Blood Bag : A+', med: 'Blood Bag : O+' };
 
@@ -37,6 +37,29 @@ test('COUNTRY_ITEMS has a sell and buy list for every travel agency destination'
   assert.ok(COUNTRY_ITEMS['United Kingdom'].sell.includes('Xanax'));
   assert.ok(COUNTRY_ITEMS['United Kingdom'].buy.includes('Heather'));
   assert.ok(!COUNTRY_ITEMS['United Kingdom'].sell.includes('Heather'));
+});
+
+// REQ-007 #1: the format torn-intel-priority.user.js puts in the URL; any other URL keeps the stored times.
+test('restockFromHash reads the restock times torn-intel puts in the URL', () => {
+  assert.deepEqual(restockFromHash('#qpRestock=uni.268.1798481520,jap.206.1798491840'), { 'uni.268': 1798481520, 'jap.206': 1798491840 });
+  assert.equal(restockFromHash(''), null);
+  assert.equal(restockFromHash('#/shop'), null);
+  assert.equal(restockFromHash('#qpRestock='), null);
+});
+
+// REQ-007 #2: every country with settings also has restock times.
+test('COUNTRY_CODES covers every country', () => {
+  assert.deepEqual(Object.keys(COUNTRY_CODES).sort(), Object.keys(COUNTRY_ITEMS).sort());
+});
+
+// REQ-007 #2: minutes:seconds left, then the Torn time (UTC); minutes keep counting past 60.
+test('restockText shows the countdown and the expected Torn time', () => {
+  const at = Date.UTC(2026, 11, 28, 18, 21) / 1000;
+  assert.equal(restockText(at, (at - 13) * 1000), '00:13 (18:21)');
+  assert.equal(restockText(at, (at - 190 * 60) * 1000), '190:00 (18:21)');
+  assert.equal(restockText(at, at * 1000), '');
+  assert.equal(restockText(at, (at + 60) * 1000), '');
+  assert.equal(restockText(undefined, at * 1000), '');
 });
 
 test('parseStock reads the stock cell text including the screen-reader label', () => {

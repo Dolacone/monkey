@@ -96,6 +96,14 @@ Selectors, request formats, and stored keys are in `quick-purchase.md`.
 
 - 提醒尚未解除時再次觸發，不覆寫記下的原本背景色。
 
+## REQ-007 — 補貨時間
+
+- 資料由網址帶來，不從 Torn 頁面請求 torn-intel。
+  - 原因見 `../torn-intel-planner/DESIGN.md` 的 REQ-010。
+- 商品 ID 讀名稱按鈕的 `aria-controls`。
+  - travel bundle 每一列都有這個按鈕，售完的列也有。
+- 時間放在名稱格的第二行，商品列維持 35px 高。
+
 ## 測試覆蓋
 
 - 自動測試：見 `quick-purchase.test.md`。
@@ -110,7 +118,10 @@ Selectors, request formats, and stored keys are in `quick-purchase.md`.
   - 載入時的提醒：654px 與 1300px 寬的 iframe 各載入一次以上，背包面板都比 `#user-money` 早出現。
     - 同一份 DOM 順序下，`lowCashStep` 在現金出現的那次變動提醒一次。
   - 旅行社設定表：在 United Kingdom 選擇後 `quickPurchase.countries` 存下該國三個值；目的地切到 Japan 時三個選單為空，切回 United Kingdom 時帶入原本的值。
+  - 補貨時間：在 Chrome 1000px 與 500px 寬的模擬海外頁載入整份腳本，售完與有庫存的列都顯示倒數，已過的時間不顯示。
+  - 飛往 United Kingdom 途中載入旅行頁，網址的 `#qpRestock` 沒有被 Torn 移除。
 - 尚未檢查：
+  - 實際海外頁面與 Torn PDA 的補貨時間顯示。
   - 飛行中與海外讀到的國家名稱和 `COUNTRY_ITEMS` 的鍵相同。
   - 手機版排版的旅行社目的地選擇器。
   - 旅行社點擊訊息列打包。

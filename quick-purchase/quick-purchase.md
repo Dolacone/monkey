@@ -23,6 +23,7 @@
   - 每次變動讀現金，判斷剛進入旅行社時是否提醒，以及是否解除提醒。
   - 每次變動重新讀目標商品的 stock。
   - 提醒中，每次變動把綠色 class 加回訊息列。
+- `setInterval` 每秒更新商品列的補貨時間。
 - `document` 的 `click`，在捕獲階段監聽。
   - 點擊落在訊息列內時，執行一個動作。
 - `document` 的 `keydown`，在捕獲階段監聽。
@@ -39,6 +40,14 @@
 - 設定表 `div.qp-settings` 插在 `#travel-root` 前面。
   - 內含標題 `Quick Purchase: <國家>` 與三個 `select`：`#qp-hosp`、`#qp-sell`、`#qp-buy`。
   - 目前國家不在 `COUNTRY_ITEMS` 時，只有標題。
+
+## 補貨時間
+
+- 網址 `#qpRestock=<資料>` 由 `torn-intel-priority.user.js` 的 `Torn` 按鈕帶來。
+  - 資料是 `<國家代碼>.<商品 ID>.<unix 秒數>`，以逗號分隔，例如 `uni.268.1798481520`。
+  - 國家代碼與 Torn 國家名稱的對照是 `COUNTRY_CODES`。
+- 啟動時存進 `localStorage` 鍵 `quickPurchase.restock`，值為 JSON `{ "<國家代碼>.<商品 ID>": <unix 秒數> }`。
+  - 網址沒有這份資料時，沿用上次存的值。
 
 ## Request
 
@@ -67,7 +76,8 @@
 | 商品列 | `[class*='stockTableWrapper___'] li` |
 | 商品名稱 | `button[class*='itemNameButton___']` |
 | stock | `[class*='cell___']` 中含 `[class*='srOnly___']` 文字 `stock` 的那一格 |
-| 商品 ID | `form#item-<ID>-form` |
+| 購買時的商品 ID | `form#item-<ID>-form` |
+| 補貨時間的商品 ID | 商品名稱按鈕的 `aria-controls`，格式 `item-<ID>-itemInfoWrapper` |
 | 背包面板 | `ul[aria-label^='Inventory']` |
 | 旅行社目的地 | `[class*='destDropdownToggler___'] [class*='fromToValue___']` |
 | 飛行中目的地 | 飛行訊息列文字 `<出發地> to <目的地>.` |
@@ -81,6 +91,7 @@
 - 訊息列加 class `qp-green`，綠色背景。
 - 整頁背景改 `document.body.style.backgroundColor`。
   - 補貨提醒與現金不足提醒共用紅色背景。
+- 商品名稱按鈕後面插入 `span.qp-restock`，顯示補貨時間。
 - `#travel-root` 前面插入 `div.qp-settings`。
 - 旅行社時，`div.qp-settings` 後面插入 `div.qp-bar`，離開旅行社時移除。
 

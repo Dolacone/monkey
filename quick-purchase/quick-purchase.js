@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn: Quick Purchase
 // @namespace    quick-purchase
-// @version      1.6.0
+// @version      1.7.0
 // @description  Per-country self-hosp, sell and buy choices; alert when the target abroad item restocks; each click on the travel message bar (or q / space) packs at the travel agency, self-hosps in flight, and abroad meds out, sells the packed item, and buys the target
 // @author       Dolacone
 // @match        https://www.torn.com/page.php?sid=travel*
@@ -84,6 +84,30 @@
   function barCountry(text) {
     const s = String(text || '').trim();
     return (/You are in (.+?) and have/.exec(s) || /^.+? to (.+?)\./.exec(s))?.[1] ?? null;
+  }
+
+  // ---- Restock times (REQ-007) ----
+
+  const RESTOCK_KEY = 'quickPurchase.restock';
+  const COUNTRY_CODES = {
+    Mexico: 'mex', 'Cayman Islands': 'cay', Canada: 'can', Hawaii: 'haw', 'United Kingdom': 'uni', Argentina: 'arg',
+    Switzerland: 'swi', Japan: 'jap', China: 'chi', UAE: 'uae', 'South Africa': 'sou',
+  };
+
+  // REQ-007 #1: "#qpRestock=<country>.<itemId>.<unix seconds>,..." as { "<country>.<itemId>": seconds }; null without it.
+  function restockFromHash(hash) {
+    const list = /^#qpRestock=(.+)$/.exec(hash)?.[1];
+    if (!list) return null;
+    const entries = [...list.matchAll(/([a-z]{3}\.\d+)\.(\d+)/g)].map((m) => [m[1], Number(m[2])]);
+    return entries.length ? Object.fromEntries(entries) : null;
+  }
+
+  // REQ-007 #2: "<minutes>:<seconds> (<Torn time HH:MM>)"; empty when there is no time ahead.
+  function restockText(at, now) {
+    const left = Math.ceil(at - now / 1000);
+    if (!(left > 0)) return '';
+    const two = (n) => String(n).padStart(2, '0');
+    return `${two(Math.floor(left / 60))}:${two(left % 60)} (${new Date(at * 1000).toISOString().slice(11, 16)})`;
   }
 
   // ---- Restock (REQ-006 #1) ----
@@ -182,7 +206,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { COUNTRY_ITEMS, itemsFor, barCountry, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
+    module.exports = { COUNTRY_ITEMS, itemsFor, barCountry, COUNTRY_CODES, restockFromHash, restockText, parseStock, isRestock, checkRestock, packStep, abroadStep, buyPlan, pickOwned, isLowCash, lowCashStep, messageText, isTriggerKey };
     return;
   }
 
@@ -201,6 +225,8 @@
     '.qp-active{font-size:0 !important}' +
     '.qp-active>strong{display:none !important}' +
     '.qp-status{font-size:12px;font-weight:bold}' +
+    '.qp-restock{flex-basis:100%;padding:0 2px;font-size:10px;line-height:12px;white-space:nowrap}' +
+    "[class*='cell___']:has(>.qp-restock){flex-wrap:wrap;align-content:center}" +
     '.qp-green{background:#2e7d32 !important;color:#fff !important}' +
     '.qp-settings{margin:0 0 6px;font-size:12px}' +
     '.qp-settings form{display:grid;grid-template-columns:auto 1fr;gap:4px 8px;max-width:420px;margin-top:4px}' +
@@ -210,15 +236,19 @@
   const sound = new Audio(SOUND_URL);
   sound.preload = 'auto';
 
-  function loadChoices() {
+  function loadJson(key) {
     try {
-      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      return JSON.parse(localStorage.getItem(key)) || {};
     } catch (e) {
       return {};
     }
   }
 
-  let choices = loadChoices();
+  const carried = restockFromHash(location.hash);
+  if (carried) localStorage.setItem(RESTOCK_KEY, JSON.stringify(carried));
+  const restockTimes = loadJson(RESTOCK_KEY);
+
+  let choices = loadJson(STORAGE_KEY);
   let lastStock;
   let alerted = false;
   let cashAlerted = false;
@@ -491,6 +521,26 @@
     box.after(el);
   }
 
+  // REQ-007 #2: the item id comes from the name button, which every row has, sold out or not.
+  function renderRestock() {
+    const code = COUNTRY_CODES[currentCountry()];
+    for (const button of document.querySelectorAll(`${ROWS} button[class*='itemNameButton___']`)) {
+      const id = /^item-(\d+)-/.exec(button.getAttribute('aria-controls'))?.[1];
+      const text = restockText(restockTimes[`${code}.${id}`], Date.now());
+      let el = button.parentElement.querySelector('.qp-restock');
+      if (!text) {
+        el?.remove();
+        continue;
+      }
+      if (!el) {
+        el = document.createElement('span');
+        el.className = 'qp-restock';
+        button.after(el);
+      }
+      if (el.textContent !== text) el.textContent = text;
+    }
+  }
+
   function onMutation() {
     renderSettings();
     renderAgencyBar();
@@ -514,4 +564,5 @@
   document.addEventListener('keyup', onKeyUp, true);
   new MutationObserver(onMutation).observe(document.body, { childList: true, characterData: true, subtree: true });
   onMutation();
+  setInterval(renderRestock, 1000);
 })();
