@@ -73,4 +73,5 @@ Run with `node --test` in this folder.
   - 人在 Torn 顯示 `in Torn`。
   - 還沒讀到飛行狀態時不顯示。
 - `restockHash`（REQ-010 條件 2）：各國商品的補貨時間轉成 Quick Purchase 讀的格式，沒有補貨時間的商品不收。
+- `landingRestocks`（REQ-010 條件 2）：飛往某國途中，該國商品改用網站預估的降落後第一次補貨；回程和沒有飛行時不改。
 - 啟動（REQ-006 條件 1）：`GM_*` 和 `unsafeWindow` 還不存在時，腳本不出錯，`249186.X` 補丁照樣裝上。

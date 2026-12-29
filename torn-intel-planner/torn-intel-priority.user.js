@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         Torn Intel planner priority
-// @version      1.6.0
+// @version      1.6.1
 // @match        https://torn-intel.com/*
 // @downloadURL  https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
 // @updateURL    https://raw.githubusercontent.com/Dolacone/monkey/refs/heads/master/torn-intel-planner/torn-intel-priority.user.js
@@ -15,6 +15,8 @@
   const PLAN_MODULE = 249186; // "X" planDay(args), "T" buildCandidates(sources, opts), "p" checkTrips(trips, args, busy)
   const SOURCE_MODULE = 460344; // "c" buildSources(live, opts) -> { sources, rejections }
   const PREF_MODULE = 396814; // "p" usePref(key, fallback, validate) -> { value, setValue }
+  const SHOP_MODULE = 11384; // "w" shopItems({ liveData, code, predictions, includeFees, fallbackAnchorMs }) -> the country's items with restock estimates
+  const RESTOCK_MODULE = 771916; // "J" restockAfter(shopItem, atMs) -> the item's first restock at or after atMs, or null
 
   const ADDED_PREF = "dp_added_trips";
   const PINS_KEY = "uipref_dp_favorites";
@@ -25,6 +27,7 @@
   const TRAVEL_URL = "/api/foreign-stock/my-travel";
   const CHECKPOINTS_URL = "/api/travel/checkpoints";
   const LIVE_URL = "/api/foreign-stock/live";
+  const PREDICTIONS_URL = "/api/foreign-stock/predictions";
   const MARKET_URLS = ["/api/foreign-stock/bazaar-prices", LIVE_URL, "/api/foreign-stock/shops"];
   const TORN_TRAVEL_URL = "https://www.torn.com/page.php?sid=travel";
   const TICKTICK_URL = "https://api.ticktick.com/open/v1";
@@ -158,10 +161,21 @@
   // The first row with nothing to buy at landing shows N/A.
   const buyText = (c) => (isUkNow(c) && !(c.units > 0) ? "N/A" : hm(c.buyAt));
   // The restock times Quick Purchase reads from the URL: "<country>.<itemId>.<unix seconds>" entries joined by commas.
-  const restockHash = (live) =>
+  // landing: the country being flown to and its first restock after landing by item id; null when not flying out.
+  const restockHash = (live, landing) =>
     `#qpRestock=${(live.countries ?? []).flatMap((c) =>
-      c.items.filter((i) => Date.parse(i.restockAt ?? "") > 0).map((i) => `${c.yataCode}.${i.itemId}.${Math.round(Date.parse(i.restockAt) / 1000)}`),
+      c.items
+        .map((i) => [i.itemId, c.yataCode === landing?.code ? landing.restockAt[i.itemId] : Date.parse(i.restockAt ?? "")])
+        .filter(([, at]) => at > 0)
+        .map(([itemId, at]) => `${c.yataCode}.${itemId}.${Math.round(at / 1000)}`),
     ).join(",")}`;
+  // The site's own estimates of the first restock after landing.
+  const landingRestocks = (travel, live, predictions, shopItems, restockAfter) => {
+    if (!travel.traveling || travel.returning) return null;
+    const code = travel.destination.code;
+    const items = shopItems({ liveData: live, code, predictions, includeFees: false, fallbackAnchorMs: Date.now() });
+    return { code, restockAt: Object.fromEntries(items.map((i) => [i.itemId, restockAfter(i, travel.arrivalAt)])) };
+  };
 
   // bazaar: Torn bazaar price by item id; shop: per country, every shop item with its price, stock now, drain per minute and restock time; blackMarket: the Black Market part of shop.
   const marketFrom = (bazaarPrices, live, shops) => {
@@ -310,7 +324,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
+      tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, landingRestocks, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
     };
     return;
   }
@@ -321,6 +335,8 @@
     prefs: {},
     replan: null,
     checkTrips: null,
+    shopItems: null,
+    restockAfter: null,
     carry: 0,
     carryMultiplierAt: () => 1,
     arriveEarlyMin: 0,
@@ -444,6 +460,9 @@
     state.checkTrips = check;
     return check;
   };
+
+  const keepShopItems = (shopItems) => (state.shopItems = shopItems);
+  const keepRestockAfter = (restockAfter) => (state.restockAfter = restockAfter);
 
   // The site's own setter for the flights added to its plan.
   const keepPlanPrefs = (usePref) =>
@@ -659,9 +678,12 @@
 
   const openTorn = async () => {
     try {
-      const res = await fetch(LIVE_URL);
-      if (!res.ok) throw new Error(LIVE_URL);
-      location.assign(TORN_TRAVEL_URL + restockHash(await res.json()));
+      const [live, travel, { predictions }] = await Promise.all([LIVE_URL, TRAVEL_URL, PREDICTIONS_URL].map(async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(url);
+        return res.json();
+      }));
+      location.assign(TORN_TRAVEL_URL + restockHash(live, landingRestocks(travel, live, predictions, state.shopItems, state.restockAfter)));
     } catch {
       state.message = "Could not read the restock times. Try again.";
       render();
@@ -927,6 +949,8 @@
     [PLAN_MODULE]: { X: wrapPlanDay, T: wrapBuildCandidates, p: keepCheckTrips },
     [SOURCE_MODULE]: { c: wrapBuildSources },
     [PREF_MODULE]: { p: keepPlanPrefs },
+    [SHOP_MODULE]: { w: keepShopItems },
+    [RESTOCK_MODULE]: { J: keepRestockAfter },
   };
 
   const patchExportList = (list, patches, moduleId) => {

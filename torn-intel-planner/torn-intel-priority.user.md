@@ -37,6 +37,8 @@
 | `249186.p` | checkTrips(trips, args, busy) | 可飛判斷補丁 |
 | `460344.c` | buildSources(live, opts) | 航班來源補丁 |
 | `396814.p` | usePref(key, fallback, validate) | 網站計畫寫入補丁：記下 `dp_added_trips` 的 `value` 和 `setValue` |
+| `11384.w` | shopItems(args) | 記下函式，按 `Torn` 時呼叫 |
+| `771916.J` | restockAfter(item, atMs) | 記下函式，按 `Torn` 時呼叫 |
 
 - 腳本只替換格式為 `[名稱, 0, 函式]` 的 export 項目。
 - 補丁名稱對應 `requirements/GLOSSARY.md`。
@@ -51,13 +53,13 @@
 | `/api/ui-prefs` | GET | 讀 `prefs.dp_plan_alert_lead` |
 | `/api/shell` | GET | 讀 `session.playerId` |
 | `/api/members/<playerId>/bars` | GET | 讀 `cooldowns.drug`（秒） |
-| `/api/foreign-stock/my-travel` | GET | 讀 `traveling`、`destination.name`、`arrivalAt`、`abroad`、`abroadCode`、`abroadName` |
+| `/api/foreign-stock/my-travel` | GET | 讀 `traveling`、`returning`、`destination.name`、`destination.code`、`arrivalAt`、`abroad`、`abroadCode`、`abroadName` |
 | `/api/travel/checkpoints` | GET | 讀 `ocReadyAt`（毫秒） |
 | `/api/foreign-stock/bazaar-prices` | GET | 讀 `prices[itemId].bazaar`，作為 bazaar 價 |
 | `/api/foreign-stock/live` | GET | 讀 `countries[].yataCode` 與 `items[].itemId`、`cost`、`quantity`、消耗率、`restockAt`、`avgRestockQty`、`intervalAvgMin`，作為國外價、第一列的物品挑選和 restock task 時間 |
 | `/api/foreign-stock/shops` | GET | 讀 `blackMarket`（`<國家>:<itemId>`），判斷 Black Market 物品 |
 
-- 按 `Torn` 時另外讀一次 `/api/foreign-stock/live`，再開啟 `https://www.torn.com/page.php?sid=travel#qpRestock=<資料>`。
+- 按 `Torn` 時另外讀一次 `/api/foreign-stock/live`、`/api/foreign-stock/my-travel` 和 `/api/foreign-stock/predictions`，再開啟 `https://www.torn.com/page.php?sid=travel#qpRestock=<資料>`。
   - 資料是 `<yataCode>.<itemId>.<補貨時間的 unix 秒數>`，以逗號分隔，例如 `uni.268.1798481520,jap.206.1798491840`。
   - 讀不到時不開啟，footer 顯示 `Could not read the restock times. Try again.`。
   - 讀取這份資料的是 `quick-purchase.js`，兩邊的格式必須相同。
@@ -99,7 +101,7 @@
 
 - 模組 id 與 export 名稱是網站目前 build 的值。
   - 網站重新 build 後可能改變。
-  - `window.__tiPriority.patched` 少於 5 項時，到網站新的 chunk 找回對應的模組與 export。
+  - `window.__tiPriority.patched` 少於 7 項時，到網站新的 chunk 找回對應的模組與 export。
 - 第一列以航班 id 結尾為 `:now`、國家為 `uni` 判斷。
 - 網站候選航班裡國家為 `uni`、id 結尾為 `:now` 的航班不列出，面板第一列由腳本從 `/api/foreign-stock/live` 產生。
 - `uipref_dp_favorites` 是網站 `prefs.dp_favorites` 的本機副本，key 名稱由網站決定。

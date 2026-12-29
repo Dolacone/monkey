@@ -3,7 +3,7 @@ const test = require('node:test');
 
 const {
   pinsFrom, isPinned, byLeaveThenBack, byListOrder, isProfitable, ukXanaxPerHour, xanaxBeforeBuy, ukDepartAt, withSlot, leftOutTrips, conflictPairs, conflictText, firstRowChecked, withoutKeptFree, shownRows, destOf, money, profitText, footerText, withXanaxPrice, xanaxPriceFrom, showApiButton, keyBadAfter, leaveText, buyText, statusText, lineIndex, inFlight, dmTone,
-  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
+  tickTickTasks, taskRestockAt, taskKeyFrom, sameTaskKey, restockHash, landingRestocks, marketFrom, sellPick, withEarnings, withLossSources, ukNowTrip, canFly,
 } = require('./torn-intel-priority.user.js');
 
 const at = (h, m) => new Date(2026, 10, 18, h, m).getTime();
@@ -680,7 +680,22 @@ test('restockHash lists country, item and restock time, leaving out items withou
     { yataCode: 'uni', items: [{ itemId: 268, restockAt: '2026-12-28T18:12:00.400Z' }, { itemId: 206, restockAt: null }] },
     { yataCode: 'jap', items: [{ itemId: 206, restockAt: '2026-12-28T21:04:00Z' }] },
   ] };
-  assert.equal(restockHash(live), '#qpRestock=uni.268.1798481520,jap.206.1798491840');
+  assert.equal(restockHash(live, null), '#qpRestock=uni.268.1798481520,jap.206.1798491840');
+});
+
+// REQ-010 #2: flying out, the destination's items carry the site's first restock after landing; other countries keep the next one.
+test('restockHash carries the first restock after landing for the country being flown to', () => {
+  const live = { countries: [
+    { yataCode: 'uni', items: [{ itemId: 268, restockAt: '2026-12-28T18:12:00Z' }] },
+    { yataCode: 'jap', items: [{ itemId: 429, restockAt: '2026-12-28T18:12:00Z' }, { itemId: 294, restockAt: '2026-12-28T18:12:00Z' }] },
+  ] };
+  const arrivalAt = Date.parse('2026-12-28T20:00:00Z');
+  const shopItems = ({ liveData, code }) => liveData.countries.find((c) => c.yataCode === code).items.map((i) => ({ itemId: i.itemId }));
+  const restockAfter = (item, at) => (item.itemId === 429 ? at + 3840e3 : null);
+  const flying = { traveling: true, returning: false, destination: { code: 'jap' }, arrivalAt };
+  assert.equal(restockHash(live, landingRestocks(flying, live, [], shopItems, restockAfter)), '#qpRestock=uni.268.1798481520,jap.429.1798491840');
+  assert.equal(landingRestocks({ ...flying, returning: true }, live, [], shopItems, restockAfter), null);
+  assert.equal(landingRestocks({ traveling: false }, live, [], shopItems, restockAfter), null);
 });
 
 // REQ-006 #1: after its browser is closed and reopened, Torn PDA runs this script before it defines GM_*.
