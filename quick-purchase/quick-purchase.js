@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn: Quick Purchase
 // @namespace    quick-purchase
-// @version      1.7.1
+// @version      1.7.2
 // @description  Per-country self-hosp, sell and buy choices; alert when the target abroad item restocks; each click on the travel message bar (or q / space) packs at the travel agency, self-hosps in flight, and abroad meds out, sells the packed item, and buys the target
 // @author       Dolacone
 // @match        https://www.torn.com/page.php?sid=travel*
@@ -131,21 +131,21 @@
     return entries.length ? Object.fromEntries(entries) : null;
   }
 
-  function tornTime(at) {
-    return new Date(at * 1000).toISOString().slice(11, 16);
+  function localTime(at) {
+    return new Date(at * 1000).toTimeString().slice(0, 5);
   }
 
-  // REQ-007 #3: "<item> (<Torn time HH:MM>)"; only the item when there is no time ahead.
+  // REQ-007 #3: "<item> (<local time HH:MM>)"; only the item when there is no time ahead.
   function buyOptionText(name, at, now) {
-    return at > now / 1000 ? `${name} (${tornTime(at)})` : name;
+    return at > now / 1000 ? `${name} (${localTime(at)})` : name;
   }
 
-  // REQ-007 #2: "<minutes>:<seconds> (<Torn time HH:MM>)"; empty when there is no time ahead.
+  // REQ-007 #2: "<minutes>:<seconds> (<local time HH:MM>)"; empty when there is no time ahead.
   function restockText(at, now) {
     const left = Math.ceil(at - now / 1000);
     if (!(left > 0)) return '';
     const two = (n) => String(n).padStart(2, '0');
-    return `${two(Math.floor(left / 60))}:${two(left % 60)} (${tornTime(at)})`;
+    return `${two(Math.floor(left / 60))}:${two(left % 60)} (${localTime(at)})`;
   }
 
   // ---- Restock (REQ-006 #1) ----

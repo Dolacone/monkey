@@ -52,9 +52,9 @@ test('COUNTRY_CODES covers every country', () => {
   assert.deepEqual(Object.keys(COUNTRY_CODES).sort(), Object.keys(COUNTRY_ITEMS).sort());
 });
 
-// REQ-007 #2: minutes:seconds left, then the Torn time (UTC); minutes keep counting past 60.
-test('restockText shows the countdown and the expected Torn time', () => {
-  const at = Date.UTC(2026, 11, 28, 18, 21) / 1000;
+// REQ-007 #2: minutes:seconds left, then the local time; minutes keep counting past 60.
+test('restockText shows the countdown and the expected local time', () => {
+  const at = new Date(2026, 11, 28, 18, 21).getTime() / 1000;
   assert.equal(restockText(at, (at - 13) * 1000), '00:13 (18:21)');
   assert.equal(restockText(at, (at - 190 * 60) * 1000), '190:00 (18:21)');
   assert.equal(restockText(at, at * 1000), '');
@@ -70,9 +70,9 @@ test('ITEM_IDS has a distinct id for every buy choice', () => {
   assert.equal(ITEM_IDS.Heather, 267);
 });
 
-// REQ-007 #3: the item and its expected Torn time (UTC); only the item when the time is missing or past.
-test('buyOptionText adds the expected Torn time to the item', () => {
-  const at = Date.UTC(2026, 11, 28, 18, 21) / 1000;
+// REQ-007 #3: the item and its expected local time; only the item when the time is missing or past.
+test('buyOptionText adds the expected local time to the item', () => {
+  const at = new Date(2026, 11, 28, 18, 21).getTime() / 1000;
   assert.equal(buyOptionText('Heather', at, (at - 13) * 1000), 'Heather (18:21)');
   assert.equal(buyOptionText('Heather', at, at * 1000), 'Heather');
   assert.equal(buyOptionText('Heather', undefined, at * 1000), 'Heather');
